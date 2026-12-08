@@ -15,7 +15,7 @@ namespace BloodDonationApp.Infrastructure.Repositories
         public async Task<BloodInventory?> GetByBloodTypeAsync(string bloodType)
         {
             var normalizedType = bloodType.Replace(" ", "+").Trim().ToUpper();
-            return await _dbSet.FirstOrDefaultAsync(bi => bi.BloodType.ToUpper() == normalizedType);
+            return await _dbSet.AsNoTracking().FirstOrDefaultAsync(bi => bi.BloodType.ToUpper() == normalizedType);
         }
     }
 }

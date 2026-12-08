@@ -16,6 +16,7 @@ namespace BloodDonationApp.Controllers.Api.V2
     [ApiVersion("2.0")]
     [Route("api/v{version:apiVersion}/inventory")]
     [Authorize(Roles = "Admin,SuperAdmin")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("ApiPolicy")]
     public class ApiInventoryV2Controller : ControllerBase
     {
         private readonly IBloodInventoryService _bloodInventoryService;

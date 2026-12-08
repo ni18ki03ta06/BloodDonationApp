@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using BloodDonationApp.Core.Interfaces;
 using BloodDonationApp.Models;
 using BloodDonationApp.Data;
@@ -8,27 +9,34 @@ using System.Threading.Tasks;
 
 namespace BloodDonationApp.Controllers
 {
+    [EnableRateLimiting("LoginPolicy")]
     public class AccountController : Controller
     {
         private readonly IDonorRepository _donorRepository;
         private readonly IRepository<Admin> _adminRepository;
         private readonly IRepository<PasswordResetToken> _tokenRepository;
+        private readonly IRepository<Hospital> _hospitalRepository;
+        private readonly IRepository<BloodBank> _bloodBankRepository;
 
         public AccountController(
             IDonorRepository donorRepository,
             IRepository<Admin> adminRepository,
-            IRepository<PasswordResetToken> tokenRepository)
+            IRepository<PasswordResetToken> tokenRepository,
+            IRepository<Hospital> hospitalRepository,
+            IRepository<BloodBank> bloodBankRepository)
         {
             _donorRepository = donorRepository;
             _adminRepository = adminRepository;
             _tokenRepository = tokenRepository;
+            _hospitalRepository = hospitalRepository;
+            _bloodBankRepository = bloodBankRepository;
         }
 
         [HttpGet]
         public IActionResult Login()
         {
-            // Redirect default login to the landing page role selection
-            return RedirectToAction("Index", "Home");
+            // Default login view with role selector
+            return View();
         }
 
         [HttpGet]
@@ -37,6 +45,8 @@ namespace BloodDonationApp.Controllers
             var role = HttpContext.Session.GetString("UserRole");
             if (role == "Admin") return RedirectToAction("Index", "Admin");
             if (role == "User") return RedirectToAction("Dashboard", "Donor");
+            if (role == "Hospital") return RedirectToAction("Dashboard", "Hospital");
+            if (role == "BloodBank") return RedirectToAction("Dashboard", "BloodBank");
             return View();
         }
 
@@ -52,12 +62,16 @@ namespace BloodDonationApp.Controllers
 
             try
             {
-                string hashedPassword = PasswordHasher.HashPassword(password);
-                var admins = await _adminRepository.FindAsync(a => a.Email.ToLower() == email.ToLower() && a.Password == hashedPassword);
+                var admins = await _adminRepository.FindAsync(a => a.Email.ToLower() == email.ToLower());
                 var admin = admins.FirstOrDefault();
 
-                if (admin != null)
+                if (admin != null && PasswordHasher.Verify(password, admin.Password, out bool needsRehash))
                 {
+                    if (needsRehash)
+                    {
+                        admin.Password = PasswordHasher.HashPassword(password);
+                    }
+
                     HttpContext.Session.SetString("UserRole", "Admin");
                     HttpContext.Session.SetString("AdminRole", admin.Role);
                     HttpContext.Session.SetString("AdminId", admin.Id.ToString());
@@ -90,6 +104,8 @@ namespace BloodDonationApp.Controllers
             var role = HttpContext.Session.GetString("UserRole");
             if (role == "Admin") return RedirectToAction("Index", "Admin");
             if (role == "User") return RedirectToAction("Dashboard", "Donor");
+            if (role == "Hospital") return RedirectToAction("Dashboard", "Hospital");
+            if (role == "BloodBank") return RedirectToAction("Dashboard", "BloodBank");
             return View();
         }
 
@@ -105,11 +121,16 @@ namespace BloodDonationApp.Controllers
 
             try
             {
-                // Query donor by Email and hashed Password
-                string hashedPassword = PasswordHasher.HashPassword(password);
                 var donor = await _donorRepository.GetDonorByEmailAsync(email);
-                if (donor != null && donor.Password == hashedPassword)
+                if (donor != null && PasswordHasher.Verify(password, donor.Password, out bool needsRehash))
                 {
+                    if (needsRehash)
+                    {
+                        donor.Password = PasswordHasher.HashPassword(password);
+                        _donorRepository.Update(donor);
+                        await _donorRepository.SaveChangesAsync();
+                    }
+
                     HttpContext.Session.SetString("UserRole", "User");
                     HttpContext.Session.SetString("UserName", donor.Name);
                     HttpContext.Session.SetString("UserEmail", donor.Email);
@@ -130,6 +151,224 @@ namespace BloodDonationApp.Controllers
             }
         }
 
+        // ==================== HOSPITAL LOGIN & REGISTER ====================
+
+        [HttpGet]
+        public IActionResult HospitalLogin()
+        {
+            var role = HttpContext.Session.GetString("UserRole");
+            if (role == "Hospital") return RedirectToAction("Dashboard", "Hospital");
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> HospitalLogin(string email, string password)
+        {
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+            {
+                ModelState.AddModelError("", "Email and password are required.");
+                return View();
+            }
+
+            try
+            {
+                var hospitals = await _hospitalRepository.FindAsync(h => h.Email.ToLower() == email.ToLower());
+                var hospital = hospitals.FirstOrDefault();
+
+                if (hospital != null && PasswordHasher.Verify(password, hospital.Password, out bool needsRehash))
+                {
+                    if (needsRehash)
+                    {
+                        hospital.Password = PasswordHasher.HashPassword(password);
+                        hospital.UpdatedAt = DateTime.UtcNow;
+                        _hospitalRepository.Update(hospital);
+                        await _hospitalRepository.SaveChangesAsync();
+                    }
+
+                    HttpContext.Session.SetString("UserRole", "Hospital");
+                    HttpContext.Session.SetString("HospitalId", hospital.Id.ToString());
+                    HttpContext.Session.SetString("UserId", hospital.Id.ToString());
+                    HttpContext.Session.SetString("HospitalName", hospital.Name);
+                    HttpContext.Session.SetString("UserName", hospital.Name);
+                    HttpContext.Session.SetString("UserEmail", hospital.Email);
+                    HttpContext.Session.SetString("LastActivityAt", DateTime.UtcNow.ToString("o"));
+
+                    return RedirectToAction("Dashboard", "Hospital");
+                }
+
+                ModelState.AddModelError("", "Invalid credentials for Hospital account.");
+                return View();
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Database error during hospital login attempt for {Email}", email);
+                TempData["ErrorMessage"] = "A database error occurred during login. Please try again later.";
+                return RedirectToAction("Error", "Home");
+            }
+        }
+
+        [HttpGet]
+        public IActionResult HospitalRegister()
+        {
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> HospitalRegister(Hospital model, string confirmPassword)
+        {
+            if (string.IsNullOrEmpty(model.Password) || model.Password.Length < 8)
+            {
+                ModelState.AddModelError("Password", "Password must be at least 8 characters long.");
+            }
+
+            if (model.Password != confirmPassword)
+            {
+                ModelState.AddModelError("confirmPassword", "Passwords do not match.");
+            }
+
+            try
+            {
+                var existing = await _hospitalRepository.FindAsync(h => h.Email.ToLower() == model.Email.ToLower());
+                if (existing.Any())
+                {
+                    ModelState.AddModelError("Email", "A hospital with this email is already registered.");
+                }
+
+                if (!ModelState.IsValid)
+                {
+                    return View(model);
+                }
+
+                model.Password = PasswordHasher.HashPassword(model.Password);
+                model.CreatedAt = DateTime.UtcNow;
+                model.UpdatedAt = DateTime.UtcNow;
+
+                await _hospitalRepository.AddAsync(model);
+                await _hospitalRepository.SaveChangesAsync();
+
+                TempData["SuccessMessage"] = $"Hospital '{model.Name}' registered successfully! You may now log in.";
+                return RedirectToAction(nameof(HospitalLogin));
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Database error during hospital registration for {Email}", model.Email);
+                TempData["ErrorMessage"] = "A database error occurred during registration. Please try again.";
+                return View(model);
+            }
+        }
+
+        // ==================== BLOOD BANK LOGIN & REGISTER ====================
+
+        [HttpGet]
+        public IActionResult BloodBankLogin()
+        {
+            var role = HttpContext.Session.GetString("UserRole");
+            if (role == "BloodBank") return RedirectToAction("Dashboard", "BloodBank");
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BloodBankLogin(string email, string password)
+        {
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
+            {
+                ModelState.AddModelError("", "Email and password are required.");
+                return View();
+            }
+
+            try
+            {
+                var bloodBanks = await _bloodBankRepository.FindAsync(b => b.Email.ToLower() == email.ToLower());
+                var bloodBank = bloodBanks.FirstOrDefault();
+
+                if (bloodBank != null && PasswordHasher.Verify(password, bloodBank.Password, out bool needsRehash))
+                {
+                    if (needsRehash)
+                    {
+                        bloodBank.Password = PasswordHasher.HashPassword(password);
+                        bloodBank.UpdatedAt = DateTime.UtcNow;
+                        _bloodBankRepository.Update(bloodBank);
+                        await _bloodBankRepository.SaveChangesAsync();
+                    }
+
+                    HttpContext.Session.SetString("UserRole", "BloodBank");
+                    HttpContext.Session.SetString("BloodBankId", bloodBank.Id.ToString());
+                    HttpContext.Session.SetString("UserId", bloodBank.Id.ToString());
+                    HttpContext.Session.SetString("BloodBankName", bloodBank.Name);
+                    HttpContext.Session.SetString("UserName", bloodBank.Name);
+                    HttpContext.Session.SetString("UserEmail", bloodBank.Email);
+                    HttpContext.Session.SetString("LastActivityAt", DateTime.UtcNow.ToString("o"));
+
+                    return RedirectToAction("Dashboard", "BloodBank");
+                }
+
+                ModelState.AddModelError("", "Invalid credentials for Blood Bank account.");
+                return View();
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Database error during blood bank login attempt for {Email}", email);
+                TempData["ErrorMessage"] = "A database error occurred during login. Please try again later.";
+                return RedirectToAction("Error", "Home");
+            }
+        }
+
+        [HttpGet]
+        public IActionResult BloodBankRegister()
+        {
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BloodBankRegister(BloodBank model, string confirmPassword)
+        {
+            if (string.IsNullOrEmpty(model.Password) || model.Password.Length < 8)
+            {
+                ModelState.AddModelError("Password", "Password must be at least 8 characters long.");
+            }
+
+            if (model.Password != confirmPassword)
+            {
+                ModelState.AddModelError("confirmPassword", "Passwords do not match.");
+            }
+
+            try
+            {
+                var existing = await _bloodBankRepository.FindAsync(b => b.Email.ToLower() == model.Email.ToLower());
+                if (existing.Any())
+                {
+                    ModelState.AddModelError("Email", "A blood bank with this email is already registered.");
+                }
+
+                if (!ModelState.IsValid)
+                {
+                    return View(model);
+                }
+
+                model.Password = PasswordHasher.HashPassword(model.Password);
+                model.CreatedAt = DateTime.UtcNow;
+                model.UpdatedAt = DateTime.UtcNow;
+
+                await _bloodBankRepository.AddAsync(model);
+                await _bloodBankRepository.SaveChangesAsync();
+
+                TempData["SuccessMessage"] = $"Blood Bank '{model.Name}' registered successfully! You may now log in.";
+                return RedirectToAction(nameof(BloodBankLogin));
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Database error during blood bank registration for {Email}", model.Email);
+                TempData["ErrorMessage"] = "A database error occurred during registration. Please try again.";
+                return View(model);
+            }
+        }
+
+        // ==================== COMMON LOGOUT & RESET ====================
+
         public IActionResult Logout()
         {
             HttpContext.Session.Clear(); // Clear all session data
@@ -142,6 +381,8 @@ namespace BloodDonationApp.Controllers
             var role = HttpContext.Session.GetString("UserRole");
             if (role == "Admin") return RedirectToAction("Index", "Admin");
             if (role == "User") return RedirectToAction("Dashboard", "Donor");
+            if (role == "Hospital") return RedirectToAction("Dashboard", "Hospital");
+            if (role == "BloodBank") return RedirectToAction("Dashboard", "BloodBank");
             return View();
         }
 
@@ -164,7 +405,6 @@ namespace BloodDonationApp.Controllers
                     return View();
                 }
 
-                // Generate reset token
                 var token = Guid.NewGuid().ToString();
                 var resetToken = new PasswordResetToken
                 {
@@ -177,7 +417,6 @@ namespace BloodDonationApp.Controllers
                 await _tokenRepository.AddAsync(resetToken);
                 await _tokenRepository.SaveChangesAsync();
 
-                // Simulate email link
                 var resetLink = Url.Action("ResetPassword", "Account", new { token = token }, Request.Scheme);
                 TempData["ResetLink"] = resetLink;
                 TempData["SuccessMessage"] = "A password reset link has been generated. Please use the simulator box below.";
@@ -253,7 +492,6 @@ namespace BloodDonationApp.Controllers
                 return View();
             }
 
-            // Password complexity check (must have uppercase, lowercase, number, and special character)
             var hasUpper = password.Any(char.IsUpper);
             var hasLower = password.Any(char.IsLower);
             var hasDigit = password.Any(char.IsDigit);
@@ -288,7 +526,6 @@ namespace BloodDonationApp.Controllers
                     return RedirectToAction("UserLogin");
                 }
 
-                // Hash new password and save
                 string hashedPassword = PasswordHasher.HashPassword(password);
                 donor.Password = hashedPassword;
                 donor.UpdatedAt = DateTime.Now;

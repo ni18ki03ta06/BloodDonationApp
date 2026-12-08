@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using BloodDonationApp.Application.Interfaces;
 using BloodDonationApp.Models;
 using AutoMapper;
@@ -6,11 +7,14 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using Serilog;
 using System;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BloodDonationApp.Controllers.Api
 {
     [ApiController]
     [Route("api/inventory")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
+    [EnableRateLimiting("ApiPolicy")]
     public class ApiInventoryController : ControllerBase
     {
         private readonly IBloodInventoryService _bloodInventoryService;

@@ -3,9 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using Serilog;
 using BloodDonationApp.Core.Interfaces;
 using BloodDonationApp.Infrastructure.Repositories;
+using BloodDonationApp.Infrastructure.Services;
+using BloodDonationApp.Infrastructure.BackgroundServices;
 using BloodDonationApp.Application.Interfaces;
 using BloodDonationApp.Application.Services;
 using BloodDonationApp.Application.Mappings;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 
 // Determine minimum level based on environment to bootstrap logger early if needed
 var isDevEnv = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
@@ -78,6 +82,48 @@ try
     builder.Services.AddScoped<IBloodRequestService, BloodRequestService>();
     builder.Services.AddScoped<IBloodInventoryService, BloodInventoryService>();
 
+    // Background Notification Dispatch via Channels
+    builder.Services.AddSingleton<INotificationQueue, NotificationQueue>();
+    builder.Services.AddHostedService<NotificationDispatcherHostedService>();
+
+    // Rate Limiting (ASP.NET Core 8 AddRateLimiter)
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.OnRejected = async (context, token) =>
+        {
+            context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            context.HttpContext.Response.ContentType = "application/json";
+            await context.HttpContext.Response.WriteAsync("{\"error\":\"Too many requests. Please try again later.\",\"statusCode\":429}", token);
+        };
+
+        // 5 login attempts per minute per IP on login and API auth endpoints
+        options.AddPolicy("LoginPolicy", httpContext =>
+        {
+            var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+        });
+
+        // 100 requests per minute per IP on other API endpoints
+        options.AddPolicy("ApiPolicy", httpContext =>
+        {
+            var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+            return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 100,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+        });
+    });
+
     // AutoMapper Setup
     var mapperConfig = new AutoMapper.MapperConfiguration(mc =>
     {
@@ -89,9 +135,13 @@ try
     builder.Services.AddSignalR();
 
     // JWT Authentication Setup
-    var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "DonoraBloodDonationAppSuperSecretJWTKey123!";
-    var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "DonoraIssuer";
-    var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "DonoraAudience";
+    var jwtSecret = builder.Configuration["Jwt:Secret"];
+    if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
+    {
+        throw new InvalidOperationException("Jwt:Secret configuration is missing or shorter than 32 characters.");
+    }
+    var jwtIssuer = builder.Configuration["Jwt:Issuer"];
+    var jwtAudience = builder.Configuration["Jwt:Audience"];
 
     builder.Services.AddAuthentication(options =>
     {
@@ -110,6 +160,19 @@ try
             ValidAudience = jwtAudience,
             IssuerSigningKey = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtSecret)),
             ClockSkew = TimeSpan.Zero
+        };
+        options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/notificationHub"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -232,8 +295,44 @@ try
 
     app.UseSession(); // Enable session middleware
 
+    // Map Session to ClaimsPrincipal so [Authorize] and SignalR recognize cookie session users
+    app.Use(async (context, next) =>
+    {
+        if (context.User?.Identity?.IsAuthenticated != true && context.Session != null)
+        {
+            var userRole = context.Session.GetString("UserRole");
+            if (!string.IsNullOrEmpty(userRole))
+            {
+                var claims = new System.Collections.Generic.List<System.Security.Claims.Claim>();
+                if (userRole == "Admin")
+                {
+                    var adminRole = context.Session.GetString("AdminRole") ?? "Admin";
+                    var adminId = context.Session.GetString("AdminId") ?? "0";
+                    var adminName = context.Session.GetString("AdminName") ?? "Admin";
+                    claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, adminId));
+                    claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, adminName));
+                    claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, adminRole));
+                    claims.Add(new System.Security.Claims.Claim("AdminRole", adminRole));
+                }
+                else if (userRole == "User")
+                {
+                    var userId = context.Session.GetString("UserId") ?? "0";
+                    var userName = context.Session.GetString("UserName") ?? "User";
+                    claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, userId));
+                    claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, userName));
+                    claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, "Donor"));
+                    claims.Add(new System.Security.Claims.Claim("UserRole", "User"));
+                }
+                var identity = new System.Security.Claims.ClaimsIdentity(claims, "Session");
+                context.User = new System.Security.Claims.ClaimsPrincipal(identity);
+            }
+        }
+        await next();
+    });
+
     app.UseAuthentication();
     app.UseAuthorization();
+    app.UseRateLimiter();
 
     app.MapHub<BloodDonationApp.Hubs.NotificationHub>("/notificationHub");
 

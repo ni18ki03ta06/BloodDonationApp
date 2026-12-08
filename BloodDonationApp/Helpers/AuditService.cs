@@ -9,7 +9,7 @@ namespace BloodDonationApp.Helpers
     {
         public static void LogAction(
             ApplicationDbContext? db,
-            HttpContext httpContext,
+            HttpContext? httpContext,
             string action,
             string entityType,
             int? entityId,
@@ -48,6 +48,26 @@ namespace BloodDonationApp.Helpers
                         actorId = id;
                     }
                     actorName = session.GetString("UserName") ?? "Donor";
+                }
+                else if (userRole == "Hospital")
+                {
+                    actorType = "Hospital";
+                    var hospitalIdStr = session.GetString("HospitalId") ?? session.GetString("UserId");
+                    if (int.TryParse(hospitalIdStr, out var id))
+                    {
+                        actorId = id;
+                    }
+                    actorName = session.GetString("HospitalName") ?? session.GetString("UserName") ?? "Hospital";
+                }
+                else if (userRole == "BloodBank")
+                {
+                    actorType = "BloodBank";
+                    var bbIdStr = session.GetString("BloodBankId") ?? session.GetString("UserId");
+                    if (int.TryParse(bbIdStr, out var id))
+                    {
+                        actorId = id;
+                    }
+                    actorName = session.GetString("BloodBankName") ?? session.GetString("UserName") ?? "BloodBank";
                 }
             }
 

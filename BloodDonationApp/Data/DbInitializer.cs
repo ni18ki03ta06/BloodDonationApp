@@ -1,4 +1,5 @@
 using BloodDonationApp.Models;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Linq;
 
@@ -13,7 +14,15 @@ namespace BloodDonationApp.Data
             {
                 context.Database.EnsureDeleted();
             }
-            context.Database.EnsureCreated();
+            // Ensure database is migrated
+            context.Database.Migrate();
+
+            // Create demo donors and admins with known passwords ONLY in Development
+            if (!isDevelopment)
+            {
+                SeedCatalogData(context, isDevelopment);
+                return;
+            }
 
             // Look for any donors.
             if (context.Donors.Any())
@@ -74,8 +83,8 @@ namespace BloodDonationApp.Data
 
             var requests = new System.Collections.Generic.List<BloodRequest>
             {
-                new BloodRequest { PatientName = "shreyshi", BloodType = "O+", Units = 2, Hospital = "City Hospital", City = "pune ", ContactNumber = "9876543210", RequiredDate = DateTime.Now.AddDays(2), Status = "Pending", RequesterName = "Family Member", UrgencyLevel = UrgencyLevel.Normal, CreatedAt = DateTime.UtcNow, Latitude = 18.5204, Longitude = 73.8567 },
-                new BloodRequest { PatientName = "ayush ", BloodType = "A-", Units = 1, Hospital = "General Clinic", City = " mumbai", ContactNumber = "9876543211", RequiredDate = DateTime.Now.AddDays(1), Status = "Pending", RequesterName = "Doctor Office", UrgencyLevel = UrgencyLevel.Urgent, CreatedAt = DateTime.UtcNow, Latitude = 19.0760, Longitude = 72.8777 }
+                new BloodRequest { PatientName = "shreyshi", BloodType = "O+", Units = 2, Hospital = "City Hospital", City = "pune ", ContactNumber = "9876543210", RequiredDate = DateTime.Now.AddDays(2), Status = RequestStatus.Open, RequesterName = "Family Member", UrgencyLevel = UrgencyLevel.Normal, CreatedAt = DateTime.UtcNow, Latitude = 18.5204, Longitude = 73.8567 },
+                new BloodRequest { PatientName = "ayush ", BloodType = "A-", Units = 1, Hospital = "General Clinic", City = " mumbai", ContactNumber = "9876543211", RequiredDate = DateTime.Now.AddDays(1), Status = RequestStatus.Open, RequesterName = "Doctor Office", UrgencyLevel = UrgencyLevel.Urgent, CreatedAt = DateTime.UtcNow, Latitude = 19.0760, Longitude = 72.8777 }
             };
 
             foreach (BloodRequest r in requests)
@@ -103,7 +112,7 @@ namespace BloodDonationApp.Data
                     var units = rand.Next(1, 6);
                     // Set historical status mostly to Fulfilled, others to Pending/Cancelled
                     var statusRand = rand.Next(10);
-                    var status = statusRand < 7 ? "Fulfilled" : (statusRand < 9 ? "Pending" : "Cancelled");
+                    var status = statusRand < 7 ? RequestStatus.Fulfilled : (statusRand < 9 ? RequestStatus.Open : RequestStatus.Cancelled);
 
                     var req = new BloodRequest
                     {
@@ -303,6 +312,93 @@ namespace BloodDonationApp.Data
                 new DonorBadge { DonorId = bharat.Id, BadgeId = bLoyal.Id, UnlockedAt = DateTime.Now.AddMonths(-2) }
             });
             context.SaveChanges();
+            SeedCatalogData(context, isDevelopment);
+        }
+
+        private static void SeedCatalogData(ApplicationDbContext context, bool isDevelopment = false)
+        {
+            if (!context.BloodInventory.Any())
+            {
+                var inventory = new BloodInventory[]
+                {
+                    new BloodInventory { BloodType = "O+", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "O-", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "A+", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "A-", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "B+", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "B-", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "AB+", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now },
+                    new BloodInventory { BloodType = "AB-", UnitsAvailable = 0, UnitsReserved = 0, LastUpdated = DateTime.Now }
+                };
+                context.BloodInventory.AddRange(inventory);
+                context.SaveChanges();
+            }
+
+            if (!context.Badges.Any())
+            {
+                var badges = new Badge[]
+                {
+                    new Badge { Name = "First Drop", Description = "Completed your first blood donation!", Icon = "bi-droplet-fill", ColorHex = "#FF4D4D", Criteria = "donations:1", PointsAwarded = 100 },
+                    new Badge { Name = "Life Saver", Description = "Completed 3 blood donations!", Icon = "bi-heart-fill", ColorHex = "#FF2E93", Criteria = "donations:3", PointsAwarded = 150 },
+                    new Badge { Name = "Hero of Donora", Description = "Completed 5 blood donations!", Icon = "bi-shield-fill-check", ColorHex = "#D4AF37", Criteria = "donations:5", PointsAwarded = 250 },
+                    new Badge { Name = "Emergency Responder", Description = "Responded to an emergency blood request!", Icon = "bi-lightning-fill", ColorHex = "#FF9F1C", Criteria = "emergency:1", PointsAwarded = 150 },
+                    new Badge { Name = "Loyal Donor", Description = "Reached Level 3 (Silver Guardian)!", Icon = "bi-award-fill", ColorHex = "#9B5DE5", Criteria = "level:3", PointsAwarded = 200 }
+                };
+                context.Badges.AddRange(badges);
+                context.SaveChanges();
+            }
+
+            if (!context.Rewards.Any())
+            {
+                var rewards = new Reward[]
+                {
+                    new Reward { Name = "Blood Donor T-Shirt", Description = "A premium cotton red t-shirt with 'Blood Donor' emblem.", PointsCost = 300, Icon = "bi-tag-fill", AvailableQuantity = 50 },
+                    new Reward { Name = "First Aid Kit", Description = "A compact, complete emergency first aid kit.", PointsCost = 500, Icon = "bi-file-medical-fill", AvailableQuantity = 30 },
+                    new Reward { Name = "Health Check Voucher", Description = "Free full body health checkup at partnering clinics.", PointsCost = 200, Icon = "bi-heart-pulse-fill", AvailableQuantity = 100 },
+                    new Reward { Name = "Donor Certificate Frame", Description = "A high-quality wooden certificate frame.", PointsCost = 100, Icon = "bi-mortarboard-fill", AvailableQuantity = 75 }
+                };
+                context.Rewards.AddRange(rewards);
+                context.SaveChanges();
+            }
+
+            if (isDevelopment)
+            {
+                if (!context.Hospitals.Any())
+                {
+                    context.Hospitals.Add(new Hospital
+                    {
+                        Name = "City General Hospital",
+                        Email = "hospital@cityhospital.org",
+                        Password = PasswordHasher.HashPassword("Hospital123!"),
+                        Phone = "9876543200",
+                        Address = "100 Healthcare Boulevard",
+                        City = "Mumbai",
+                        State = "Maharashtra",
+                        LicenseNumber = "HOSP-MH-2026",
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                    context.SaveChanges();
+                }
+
+                if (!context.BloodBanks.Any())
+                {
+                    context.BloodBanks.Add(new BloodBank
+                    {
+                        Name = "Metro Central Blood Bank",
+                        Email = "bloodbank@metroblood.org",
+                        Password = PasswordHasher.HashPassword("BloodBank123!"),
+                        Phone = "9876543201",
+                        Address = "200 Red Cross Road",
+                        City = "Pune",
+                        State = "Maharashtra",
+                        LicenseNumber = "BB-MH-5544",
+                        CreatedAt = DateTime.UtcNow,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                    context.SaveChanges();
+                }
+            }
         }
     }
 }

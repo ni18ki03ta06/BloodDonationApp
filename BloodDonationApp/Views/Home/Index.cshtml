@@ -5,7 +5,7 @@
     ViewData["Title"] = "Welcome to Donora";
     var today = DateTime.Today;
     var emergencyRequests = await DbContext.BloodRequests
-        .Where(r => r.Status == "Pending" && r.UrgencyLevel == BloodDonationApp.Models.UrgencyLevel.Critical && r.RequiredDate >= today)
+        .Where(r => r.Status == BloodDonationApp.Models.RequestStatus.Open && r.UrgencyLevel == BloodDonationApp.Models.UrgencyLevel.Critical && r.RequiredDate >= today)
         .ToListAsync();
 }
 
@@ -27,39 +27,63 @@
         
         <!-- RIGHT HALF (50%): White/light grey background -->
         <div class="col-md-6 donora-hero-right d-flex align-items-center justify-content-center px-4 py-5">
-            <div class="portal-cards-container d-flex flex-column gap-4">
+            <div class="portal-cards-container d-flex flex-column gap-3">
                 <!-- Donor Portal Access -->
-                <div class="card portal-card p-4">
+                <div class="card portal-card p-3">
                     <div class="card-body p-0 d-flex flex-column align-items-center text-center">
-                        <div class="portal-icon mb-3">
-                            <!-- Styled SVG Drop Icon -->
-                            <svg class="blood-svg" viewBox="0 0 24 24" width="60" height="60">
-                                <path d="M12 21.5c3.59 0 6.5-2.91 6.5-6.5 0-3.6-6.5-12.5-6.5-12.5S5.5 11.4 5.5 15c0 3.59 2.91 6.5 6.5 6.5z" fill="var(--donora-red)"/>
-                            </svg>
+                        <div class="portal-icon mb-2">
+                            <i class="bi bi-droplet-fill text-danger fs-3"></i>
                         </div>
-                        <h3 class="portal-title mb-2">Donor Portal</h3>
-                        <p class="portal-text mb-4 small">Update donation availability, view history, and edit your profile.</p>
-                        <a asp-controller="Account" asp-action="UserLogin" class="btn btn-portal btn-sm w-100 py-2">Enter Portal</a>
+                        <h4 class="portal-title mb-1">Donor Portal</h4>
+                        <p class="portal-text mb-2 small">Update donation availability, view history, and edit profile.</p>
+                        <a asp-controller="Account" asp-action="UserLogin" class="btn btn-portal btn-sm w-100 py-1">Enter Portal</a>
+                    </div>
+                </div>
+
+                <!-- Hospital Portal Access -->
+                <div class="card portal-card p-3">
+                    <div class="card-body p-0 d-flex flex-column align-items-center text-center">
+                        <div class="portal-icon mb-2">
+                            <i class="bi bi-hospital text-danger fs-3"></i>
+                        </div>
+                        <h4 class="portal-title mb-1">Hospital Portal</h4>
+                        <p class="portal-text mb-2 small">Request blood units, track match status, cancel requests.</p>
+                        <a asp-controller="Account" asp-action="HospitalLogin" class="btn btn-portal btn-sm w-100 py-1">Enter Portal</a>
+                    </div>
+                </div>
+
+                <!-- Blood Bank Portal Access -->
+                <div class="card portal-card p-3">
+                    <div class="card-body p-0 d-flex flex-column align-items-center text-center">
+                        <div class="portal-icon mb-2">
+                            <i class="bi bi-droplet-half text-danger fs-3"></i>
+                        </div>
+                        <h4 class="portal-title mb-1">Blood Bank Portal</h4>
+                        <p class="portal-text mb-2 small">Update blood inventory and confirm completed donations.</p>
+                        <a asp-controller="Account" asp-action="BloodBankLogin" class="btn btn-portal btn-sm w-100 py-1">Enter Portal</a>
                     </div>
                 </div>
                 
                 <!-- Admin Portal Access -->
-                <div class="card portal-card p-4">
+                <div class="card portal-card p-3">
                     <div class="card-body p-0 d-flex flex-column align-items-center text-center">
-                        <div class="portal-icon mb-3">
-                            <!-- Styled Lock Icon in Red -->
-                            <svg class="lock-svg" viewBox="0 0 24 24" width="60" height="60" fill="none" stroke="var(--donora-red)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                            </svg>
+                        <div class="portal-icon mb-2">
+                            <i class="bi bi-shield-lock-fill text-danger fs-3"></i>
                         </div>
-                        <h3 class="portal-title mb-2">Admin Portal</h3>
-                        <p class="portal-text mb-4 small">Manage requests, view system statistics, and review donor accounts.</p>
-                        <a asp-controller="Account" asp-action="AdminLogin" class="btn btn-portal btn-sm w-100 py-2">Enter Portal</a>
+                        <h4 class="portal-title mb-1">Admin Portal</h4>
+                        <p class="portal-text mb-2 small">Manage requests, view system statistics, and review accounts.</p>
+                        <a asp-controller="Account" asp-action="AdminLogin" class="btn btn-portal btn-sm w-100 py-1">Enter Portal</a>
                     </div>
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- Live Blood Stock Heatmap Section -->
+<div class="row mt-5 pt-3">
+    <div class="col-12">
+        <partial name="_BloodInventoryHeatmap" />
     </div>
 </div>
 

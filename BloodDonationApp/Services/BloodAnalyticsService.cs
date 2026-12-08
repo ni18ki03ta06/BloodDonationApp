@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using BloodDonationApp.Data;
+using BloodDonationApp.Models;
 using Microsoft.ML;
 using System.Linq;
 using System.Threading.Tasks;
@@ -207,9 +208,9 @@ namespace BloodDonationApp.Services
                 viewModel.DonorBloodGroupDistribution[bt] = donorCount;
             }
 
-            viewModel.RequestFulfillmentStats["Fulfilled"] = requests.Count(r => string.Equals(r.Status, "Fulfilled", StringComparison.OrdinalIgnoreCase));
-            viewModel.RequestFulfillmentStats["Pending"] = requests.Count(r => string.Equals(r.Status, "Pending", StringComparison.OrdinalIgnoreCase) || string.Equals(r.Status, "Emergency", StringComparison.OrdinalIgnoreCase) || string.Equals(r.Status, "Approved", StringComparison.OrdinalIgnoreCase));
-            viewModel.RequestFulfillmentStats["Cancelled"] = requests.Count(r => string.Equals(r.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) || string.Equals(r.Status, "Rejected", StringComparison.OrdinalIgnoreCase));
+            viewModel.RequestFulfillmentStats["Fulfilled"] = requests.Count(r => r.Status == RequestStatus.Fulfilled);
+            viewModel.RequestFulfillmentStats["Pending"] = requests.Count(r => r.Status == RequestStatus.Open || r.Status == RequestStatus.Matched);
+            viewModel.RequestFulfillmentStats["Cancelled"] = requests.Count(r => r.Status == RequestStatus.Cancelled);
 
             viewModel.ActiveDonorsCount = donors.Count(d => d.IsAvailable);
             viewModel.BusyDonorsCount = donors.Count(d => !d.IsAvailable);

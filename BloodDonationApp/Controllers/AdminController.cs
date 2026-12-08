@@ -73,10 +73,11 @@ namespace BloodDonationApp.Controllers
                 var requestsDto = await _bloodRequestService.GetAllRequestsAsync();
                 var requests = _mapper.Map<List<BloodRequest>>(requestsDto);
 
-                ViewBag.EmergencyCount = requests.Count(r => r.Status == "Emergency");
-                ViewBag.ApprovedCount = requests.Count(r => r.Status == "Approved" || r.Status == "Fulfilled");
-                ViewBag.PendingCount = requests.Count(r => r.Status == "Pending");
-                ViewBag.RejectedCount = requests.Count(r => r.Status == "Rejected");
+                var today = DateTime.Today;
+                ViewBag.EmergencyCount = requests.Count(r => r.UrgencyLevel == UrgencyLevel.Critical && r.Status == RequestStatus.Open && r.RequiredDate >= today);
+                ViewBag.ApprovedCount = requests.Count(r => r.Status == RequestStatus.Matched || r.Status == RequestStatus.Fulfilled);
+                ViewBag.PendingCount = requests.Count(r => r.Status == RequestStatus.Open);
+                ViewBag.RejectedCount = requests.Count(r => r.Status == RequestStatus.Cancelled);
                 ViewBag.TotalDonors = donorsCount;
 
                 var inventoryDto = await _bloodInventoryService.GetAllInventoryAsync();
@@ -101,7 +102,7 @@ namespace BloodDonationApp.Controllers
 
                 // Populate active recommendations for pending or emergency requests (max 3)
                 var activeRequests = requests
-                    .Where(r => r.Status == "Pending" || r.Status == "Emergency")
+                    .Where(r => r.Status == RequestStatus.Open)
                     .OrderByDescending(r => r.UrgencyLevel)
                     .ThenBy(r => r.RequiredDate)
                     .Take(3)
@@ -154,22 +155,25 @@ namespace BloodDonationApp.Controllers
         }
 
         // GET: Admin/BloodRequests
-        public async Task<IActionResult> BloodRequests(string? status, string? urgency)
+        public async Task<IActionResult> BloodRequests(string? status, string? urgency, int page = 1, int pageSize = 20)
         {
             try
             {
-                var requestsDto = await _bloodRequestService.GetRequestsFilteredAsync(status, urgency);
-                var requests = _mapper.Map<List<BloodRequest>>(requestsDto);
+                var pagedRequestsDto = await _bloodRequestService.GetPagedRequestsAsync(page, pageSize, status, urgency);
+                var requests = _mapper.Map<List<BloodRequest>>(pagedRequestsDto.Items);
 
-                var sortedRequests = requests
-                    .OrderByDescending(r => r.UrgencyLevel)
-                    .ThenBy(r => r.RequiredDate)
-                    .ToList();
+                var pagedRequests = new BloodDonationApp.Application.Common.PagedResult<BloodRequest>
+                {
+                    Items = requests,
+                    Page = pagedRequestsDto.Page,
+                    PageSize = pagedRequestsDto.PageSize,
+                    TotalCount = pagedRequestsDto.TotalCount
+                };
 
                 ViewBag.StatusFilter = status;
                 ViewBag.UrgencyFilter = urgency;
 
-                return View(sortedRequests);
+                return View(pagedRequests);
             }
             catch (Exception ex)
             {
@@ -244,16 +248,7 @@ namespace BloodDonationApp.Controllers
                 var success = await _bloodRequestService.MakeEmergencyAsync(id);
                 if (!success) return BadRequest("Could not elevate blood request to Emergency.");
 
-                var request = _mapper.Map<BloodRequest>(requestDto);
-                request.Status = "Emergency";
-                request.UrgencyLevel = UrgencyLevel.Critical;
-
-                AuditService.LogAction(null, HttpContext, "MakeEmergency", "BloodRequest", id, $"Marked blood request for {request.PatientName} ({request.BloodType}, {request.Units} units) as Emergency.");
-
-                // Trigger real-time notifications for matching donors
-                await _recommendationService.NotifyTopDonorsAsync(request);
-
-                TempData["SuccessMessage"] = $"Blood request for {request.PatientName} marked as Emergency and all matching donors notified!";
+                TempData["SuccessMessage"] = $"Blood request #{id} marked as Emergency (Critical) and all matching donors notified!";
                 return RedirectToAction(nameof(BloodRequests));
             }
             catch (Exception ex)
@@ -265,13 +260,20 @@ namespace BloodDonationApp.Controllers
         }
 
         // GET: Admin/Users
-        public async Task<IActionResult> Users()
+        public async Task<IActionResult> Users(int page = 1, int pageSize = 20)
         {
             try
             {
-                var donorsDto = await _donorService.GetAllDonorsAsync();
-                var users = _mapper.Map<List<Donor>>(donorsDto);
-                return View(users);
+                var pagedDonorsDto = await _donorService.GetPagedDonorsAsync(page, pageSize);
+                var users = _mapper.Map<List<Donor>>(pagedDonorsDto.Items);
+                var pagedUsers = new BloodDonationApp.Application.Common.PagedResult<Donor>
+                {
+                    Items = users,
+                    Page = pagedDonorsDto.Page,
+                    PageSize = pagedDonorsDto.PageSize,
+                    TotalCount = pagedDonorsDto.TotalCount
+                };
+                return View(pagedUsers);
             }
             catch (Exception ex)
             {
@@ -316,10 +318,10 @@ namespace BloodDonationApp.Controllers
                 ViewBag.TotalDonors = donors.Count;
                 ViewBag.AvailableDonors = donors.Count(d => d.IsAvailable);
                 ViewBag.TotalRequests = requests.Count;
-                ViewBag.PendingRequests = requests.Count(r => r.Status == "Pending");
-                ViewBag.ApprovedRequests = requests.Count(r => r.Status == "Approved" || r.Status == "Fulfilled");
-                ViewBag.EmergencyRequests = requests.Count(r => r.Status == "Emergency");
-                ViewBag.RejectedRequests = requests.Count(r => r.Status == "Rejected");
+                ViewBag.PendingRequests = requests.Count(r => r.Status == RequestStatus.Open);
+                ViewBag.ApprovedRequests = requests.Count(r => r.Status == RequestStatus.Matched || r.Status == RequestStatus.Fulfilled);
+                ViewBag.EmergencyRequests = requests.Count(r => r.UrgencyLevel == UrgencyLevel.Critical && r.Status == RequestStatus.Open);
+                ViewBag.RejectedRequests = requests.Count(r => r.Status == RequestStatus.Cancelled);
 
                 // Donation Metrics
                 ViewBag.TotalDonationsCount = donationRecords.Count;
@@ -698,7 +700,7 @@ namespace BloodDonationApp.Controllers
                 builder.AppendLine("Id,PatientName,BloodType,Units,Hospital,City,UrgencyLevel,Status,RequiredDate,CreatedAt");
                 foreach (var r in requests)
                 {
-                    builder.AppendLine($"{r.Id},{EscapeCsvField(r.PatientName)},{EscapeCsvField(r.BloodType)},{r.Units},{EscapeCsvField(r.Hospital)},{EscapeCsvField(r.City)},{EscapeCsvField(r.UrgencyLevel.ToString())},{EscapeCsvField(r.Status)},{r.RequiredDate:yyyy-MM-dd},{r.CreatedAt:yyyy-MM-dd HH:mm:ss}");
+                    builder.AppendLine($"{r.Id},{EscapeCsvField(r.PatientName)},{EscapeCsvField(r.BloodType)},{r.Units},{EscapeCsvField(r.Hospital)},{EscapeCsvField(r.City)},{EscapeCsvField(r.UrgencyLevel.ToString())},{EscapeCsvField(r.Status.ToString())},{r.RequiredDate:yyyy-MM-dd},{r.CreatedAt:yyyy-MM-dd HH:mm:ss}");
                 }
                 return File(Encoding.UTF8.GetBytes(builder.ToString()), "text/csv", "requests_export.csv");
             }
@@ -746,12 +748,12 @@ namespace BloodDonationApp.Controllers
 
         // GET: Admin/AuditLog
         [HttpGet]
-        public async Task<IActionResult> AuditLog()
+        public async Task<IActionResult> AuditLog(int page = 1, int pageSize = 20)
         {
             try
             {
-                var logs = await _donorService.GetAuditLogsAsync(100);
-                return View(logs);
+                var pagedLogs = await _donorService.GetPagedAuditLogsAsync(page, pageSize);
+                return View(pagedLogs);
             }
             catch (Exception ex)
             {

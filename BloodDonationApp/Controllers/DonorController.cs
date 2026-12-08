@@ -452,7 +452,7 @@ namespace BloodDonationApp.Controllers
 
         // GET: Donor/Notifications
         [AuthFilter]
-        public async Task<IActionResult> Notifications()
+        public async Task<IActionResult> Notifications(int page = 1, int pageSize = 20)
         {
             try
             {
@@ -462,8 +462,8 @@ namespace BloodDonationApp.Controllers
                     return RedirectToAction("UserLogin", "Account");
                 }
 
-                var notifications = await _donorService.GetNotificationsAsync(userId);
-                return View(notifications);
+                var pagedNotifications = await _donorService.GetPagedNotificationsAsync(userId, page, pageSize);
+                return View(pagedNotifications);
             }
             catch (Exception ex)
             {

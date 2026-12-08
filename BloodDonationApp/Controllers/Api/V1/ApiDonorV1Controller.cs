@@ -17,6 +17,7 @@ namespace BloodDonationApp.Controllers.Api.V1
     [ApiVersion("1.0")]
     [Route("api/v{version:apiVersion}/donors")]
     [Authorize]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("ApiPolicy")]
     public class ApiDonorV1Controller : ControllerBase
     {
         private readonly IDonorService _donorService;

@@ -3,13 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using AutoMapper;
+using BloodDonationApp.Application.Common;
 using BloodDonationApp.Application.DTOs;
 using BloodDonationApp.Application.Interfaces;
 using BloodDonationApp.Core.Interfaces;
+using BloodDonationApp.Helpers;
+using BloodDonationApp.Hubs;
 using BloodDonationApp.Models;
 using BloodDonationApp.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
-using BloodDonationApp.Hubs;
 
 namespace BloodDonationApp.Application.Services
 {
@@ -22,6 +25,8 @@ namespace BloodDonationApp.Application.Services
         private readonly IRepository<AuditLog> _auditLogRepository;
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly IMapper _mapper;
+        private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly INotificationQueue _notificationQueue;
 
         public BloodRequestService(
             IBloodRequestRepository bloodRequestRepository,
@@ -30,7 +35,9 @@ namespace BloodDonationApp.Application.Services
             IDonorRecommendationService recommendationService,
             IRepository<AuditLog> auditLogRepository,
             IHubContext<NotificationHub> hubContext,
-            IMapper mapper)
+            IMapper mapper,
+            IHttpContextAccessor httpContextAccessor,
+            INotificationQueue notificationQueue)
         {
             _bloodRequestRepository = bloodRequestRepository;
             _donorRepository = donorRepository;
@@ -39,6 +46,20 @@ namespace BloodDonationApp.Application.Services
             _auditLogRepository = auditLogRepository;
             _hubContext = hubContext;
             _mapper = mapper;
+            _httpContextAccessor = httpContextAccessor;
+            _notificationQueue = notificationQueue;
+        }
+
+        public void ValidateStatusTransition(RequestStatus currentStatus, RequestStatus newStatus)
+        {
+            bool isValid = (currentStatus == RequestStatus.Open && (newStatus == RequestStatus.Matched || newStatus == RequestStatus.Cancelled))
+                        || (currentStatus == RequestStatus.Matched && (newStatus == RequestStatus.Fulfilled || newStatus == RequestStatus.Cancelled));
+
+            if (!isValid)
+            {
+                throw new InvalidOperationException(
+                    $"Invalid status transition from {currentStatus} to {newStatus}. Allowed transitions are Open -> Matched, Open -> Cancelled, Matched -> Fulfilled, Matched -> Cancelled.");
+            }
         }
 
         public async Task<IEnumerable<BloodRequestDto>> GetAllRequestsAsync()
@@ -47,13 +68,65 @@ namespace BloodDonationApp.Application.Services
             return _mapper.Map<IEnumerable<BloodRequestDto>>(requests);
         }
 
+        public async Task<PagedResult<BloodRequestDto>> GetPagedRequestsAsync(int page = 1, int pageSize = 20, string? status = null, string? urgency = null)
+        {
+            RequestStatus? parsedStatus = null;
+            if (!string.IsNullOrEmpty(status))
+            {
+                if (Enum.TryParse<RequestStatus>(status, true, out var st))
+                {
+                    parsedStatus = st;
+                }
+                else if (status.Equals("Pending", StringComparison.OrdinalIgnoreCase) ||
+                         status.Equals("Approved", StringComparison.OrdinalIgnoreCase) ||
+                         status.Equals("Emergency", StringComparison.OrdinalIgnoreCase))
+                {
+                    parsedStatus = RequestStatus.Open;
+                }
+                else if (status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+                {
+                    parsedStatus = RequestStatus.Cancelled;
+                }
+            }
+
+            UrgencyLevel? parsedUrgency = null;
+            if (!string.IsNullOrEmpty(urgency) && Enum.TryParse<UrgencyLevel>(urgency, true, out var urg))
+            {
+                parsedUrgency = urg;
+            }
+
+            var pagedRequests = await _bloodRequestRepository.GetPagedBloodRequestsAsync(page, pageSize, parsedStatus, parsedUrgency);
+            var dtos = _mapper.Map<List<BloodRequestDto>>(pagedRequests.Items);
+
+            return new PagedResult<BloodRequestDto>
+            {
+                Items = dtos,
+                Page = pagedRequests.Page,
+                PageSize = pagedRequests.PageSize,
+                TotalCount = pagedRequests.TotalCount
+            };
+        }
+
         public async Task<IEnumerable<BloodRequestDto>> GetRequestsFilteredAsync(string? status, string? urgency)
         {
             var requests = await _bloodRequestRepository.GetBloodRequestsWithFulfilledDonorAsync();
-            
+
             if (!string.IsNullOrEmpty(status))
             {
-                requests = requests.Where(r => r.Status == status);
+                if (Enum.TryParse<RequestStatus>(status, true, out var parsedStatus))
+                {
+                    requests = requests.Where(r => r.Status == parsedStatus);
+                }
+                else if (status.Equals("Pending", StringComparison.OrdinalIgnoreCase) ||
+                         status.Equals("Approved", StringComparison.OrdinalIgnoreCase) ||
+                         status.Equals("Emergency", StringComparison.OrdinalIgnoreCase))
+                {
+                    requests = requests.Where(r => r.Status == RequestStatus.Open);
+                }
+                else if (status.Equals("Rejected", StringComparison.OrdinalIgnoreCase))
+                {
+                    requests = requests.Where(r => r.Status == RequestStatus.Cancelled);
+                }
             }
 
             if (!string.IsNullOrEmpty(urgency) && Enum.TryParse<UrgencyLevel>(urgency, true, out var urgencyEnum))
@@ -62,6 +135,13 @@ namespace BloodDonationApp.Application.Services
             }
 
             return _mapper.Map<IEnumerable<BloodRequestDto>>(requests);
+        }
+
+        public async Task<IEnumerable<BloodRequestDto>> GetRequestsByHospitalIdAsync(int hospitalId)
+        {
+            var allRequests = await _bloodRequestRepository.GetBloodRequestsWithFulfilledDonorAsync();
+            var hospitalRequests = allRequests.Where(r => r.HospitalId == hospitalId);
+            return _mapper.Map<IEnumerable<BloodRequestDto>>(hospitalRequests);
         }
 
         public async Task<BloodRequestDto?> GetRequestByIdAsync(int id)
@@ -83,30 +163,108 @@ namespace BloodDonationApp.Application.Services
                 bloodRequest.Longitude = coords.Value.Longitude;
             }
 
-            bloodRequest.Status = "Pending";
+            bloodRequest.Status = RequestStatus.Open;
             bloodRequest.CreatedAt = DateTime.UtcNow;
 
             await _bloodRequestRepository.AddAsync(bloodRequest);
             await _bloodRequestRepository.SaveChangesAsync();
 
-            await _recommendationService.NotifyTopDonorsAsync(bloodRequest);
+            // Write audit log entry for request creation
+            AuditService.LogAction(
+                null,
+                _httpContextAccessor?.HttpContext,
+                "CreateRequest",
+                "BloodRequest",
+                bloodRequest.Id,
+                $"Created blood request #{bloodRequest.Id} for patient {bloodRequest.PatientName} ({bloodRequest.BloodType}, {bloodRequest.Units} units) with status {bloodRequest.Status}."
+            );
 
-            // Broadcast real-time match alerts to connected matching donors
-            string bloodGroup = $"BloodType_{bloodRequest.BloodType.Trim().ToUpper().Replace(" ", "+")}";
-            await _hubContext.Clients.Group(bloodGroup).SendAsync("ReceiveMatchAlert", new
-            {
-                id = bloodRequest.Id,
-                patientName = bloodRequest.PatientName,
-                bloodType = bloodRequest.BloodType,
-                units = bloodRequest.Units,
-                hospital = bloodRequest.Hospital,
-                city = bloodRequest.City,
-                urgencyLevel = bloodRequest.UrgencyLevel.ToString(),
-                status = bloodRequest.Status,
-                createdAt = bloodRequest.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
-            });
+            // Dispatch notification job to background channel worker
+            await _notificationQueue.QueueNotificationAsync(new BloodRequestNotificationJob(bloodRequest.Id));
 
             return _mapper.Map<BloodRequestDto>(bloodRequest);
+        }
+
+        public async Task<BloodRequestDto> UpdateRequestAsync(BloodRequestDto requestDto)
+        {
+            var existing = await _bloodRequestRepository.GetByIdAsync(requestDto.Id);
+            if (existing == null)
+            {
+                throw new InvalidOperationException($"Blood request #{requestDto.Id} not found.");
+            }
+
+            if (existing.Status == RequestStatus.Fulfilled || existing.Status == RequestStatus.Cancelled)
+            {
+                throw new InvalidOperationException($"Cannot modify a request that is already {existing.Status}.");
+            }
+
+            existing.PatientName = requestDto.PatientName;
+            existing.BloodType = requestDto.BloodType;
+            existing.Units = requestDto.Units;
+            existing.Hospital = requestDto.Hospital;
+            existing.City = requestDto.City;
+            existing.ContactNumber = requestDto.ContactNumber;
+            existing.RequiredDate = requestDto.RequiredDate;
+            existing.Diagnosis = requestDto.Diagnosis;
+            existing.RequesterName = requestDto.RequesterName;
+            existing.RequesterEmail = requestDto.RequesterEmail;
+
+            if (Enum.TryParse<UrgencyLevel>(requestDto.UrgencyLevel, true, out var urgency))
+            {
+                existing.UrgencyLevel = urgency;
+            }
+
+            _bloodRequestRepository.Update(existing);
+            await _bloodRequestRepository.SaveChangesAsync();
+
+            AuditService.LogAction(
+                null,
+                _httpContextAccessor?.HttpContext,
+                "UpdateRequest",
+                "BloodRequest",
+                existing.Id,
+                $"Updated blood request #{existing.Id} details."
+            );
+
+            return _mapper.Map<BloodRequestDto>(existing);
+        }
+
+        public async Task<bool> UpdateStatusAsync(int id, RequestStatus newStatus, string? reason = null)
+        {
+            var request = await _bloodRequestRepository.GetByIdAsync(id);
+            if (request == null) return false;
+
+            var oldStatus = request.Status;
+            if (oldStatus == newStatus) return true;
+
+            ValidateStatusTransition(oldStatus, newStatus);
+
+            request.Status = newStatus;
+            if (newStatus == RequestStatus.Fulfilled)
+            {
+                request.FulfilledAt = DateTime.UtcNow;
+            }
+
+            _bloodRequestRepository.Update(request);
+            await _bloodRequestRepository.SaveChangesAsync();
+
+            // Write audit log entry for status change
+            AuditService.LogAction(
+                null,
+                _httpContextAccessor?.HttpContext,
+                "StatusChange",
+                "BloodRequest",
+                request.Id,
+                $"Changed status of request #{request.Id} from {oldStatus} to {newStatus}" +
+                (!string.IsNullOrWhiteSpace(reason) ? $". Reason: {reason}" : ".")
+            );
+
+            return true;
+        }
+
+        public async Task<bool> CancelRequestAsync(int id, string? reason = null)
+        {
+            return await UpdateStatusAsync(id, RequestStatus.Cancelled, reason ?? "Request cancelled");
         }
 
         public async Task<bool> ApproveRequestAsync(int id)
@@ -114,19 +272,22 @@ namespace BloodDonationApp.Application.Services
             var request = await _bloodRequestRepository.GetByIdAsync(id);
             if (request == null) return false;
 
-            request.Status = "Approved";
-            await _bloodRequestRepository.SaveChangesAsync();
+            // In open state, approving confirms its active status
+            AuditService.LogAction(
+                null,
+                _httpContextAccessor?.HttpContext,
+                "ApproveRequest",
+                "BloodRequest",
+                request.Id,
+                $"Approved blood request #{request.Id} for {request.PatientName}. Status is {request.Status}."
+            );
+
             return true;
         }
 
         public async Task<bool> RejectRequestAsync(int id)
         {
-            var request = await _bloodRequestRepository.GetByIdAsync(id);
-            if (request == null) return false;
-
-            request.Status = "Rejected";
-            await _bloodRequestRepository.SaveChangesAsync();
-            return true;
+            return await CancelRequestAsync(id, "Rejected by administrator");
         }
 
         public async Task<bool> MakeEmergencyAsync(int id)
@@ -134,11 +295,20 @@ namespace BloodDonationApp.Application.Services
             var request = await _bloodRequestRepository.GetByIdAsync(id);
             if (request == null) return false;
 
-            request.Status = "Emergency";
             request.UrgencyLevel = UrgencyLevel.Critical;
+            _bloodRequestRepository.Update(request);
             await _bloodRequestRepository.SaveChangesAsync();
 
-            await _recommendationService.NotifyTopDonorsAsync(request);
+            AuditService.LogAction(
+                null,
+                _httpContextAccessor?.HttpContext,
+                "MakeEmergency",
+                "BloodRequest",
+                request.Id,
+                $"Elevated blood request #{request.Id} for {request.PatientName} to Emergency (Critical urgency). Status is {request.Status}."
+            );
+
+            await _notificationQueue.QueueNotificationAsync(new BloodRequestNotificationJob(request.Id));
             return true;
         }
 
@@ -149,16 +319,33 @@ namespace BloodDonationApp.Application.Services
 
             if (request == null || donor == null) return false;
 
-            request.FulfilledBy = donor.Id;
-            request.FulfilledAt = DateTime.UtcNow;
-            request.Status = "Fulfilled";
+            var oldStatus = request.Status;
 
-            donor.LastDonationDate = DateTime.Today;
+            // If it was Open, transition to Matched
+            if (request.Status == RequestStatus.Open)
+            {
+                ValidateStatusTransition(oldStatus, RequestStatus.Matched);
+                request.Status = RequestStatus.Matched;
+            }
+            else if (request.Status != RequestStatus.Matched)
+            {
+                ValidateStatusTransition(oldStatus, RequestStatus.Matched);
+            }
+
+            request.FulfilledBy = donor.Id;
 
             _bloodRequestRepository.Update(request);
-            _donorRepository.Update(donor);
             await _bloodRequestRepository.SaveChangesAsync();
-            await _donorRepository.SaveChangesAsync();
+
+            AuditService.LogAction(
+                null,
+                _httpContextAccessor?.HttpContext,
+                "AssignDonor",
+                "BloodRequest",
+                request.Id,
+                $"Assigned Donor #{donor.Id} ({donor.Name}) to request #{request.Id}. Status changed from {oldStatus} to {request.Status}."
+            );
+
             return true;
         }
     }

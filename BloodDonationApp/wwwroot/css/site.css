@@ -536,7 +536,7 @@ body {
   --admin-critical: #8B2020;
   --admin-critical-bg: #FDF0F0;
   --admin-critical-border: #D4A0A0;
-  --admin-low: #B7791F;
+  --admin-low: #8A5800;
   --admin-low-bg: #FDF6ED;
   --admin-low-border: #E8C97A;
   --admin-normal: #2D6A4F;
@@ -627,7 +627,7 @@ body {
 }
 
 .metric-card small {
-  color: #9B8B8B !important;
+  color: #595959 !important;
 }
 
 /* Blood Inventory Heatmap Cards overrides */
@@ -640,8 +640,8 @@ body {
 #page-content-wrapper .card.bg-danger.bg-opacity-10 .status-badge {
   background-color: var(--admin-critical) !important;
   color: #FFFFFF !important;
-  font-size: 0.7rem !important;
-  padding: 2px 8px !important;
+  font-size: 0.75rem !important;
+  padding: 3px 10px !important;
   border-radius: 4px !important;
   border: none !important;
 }
@@ -651,7 +651,7 @@ body {
 }
 
 #page-content-wrapper .card.bg-danger.bg-opacity-10 .text-muted {
-  color: #9B8B8B !important;
+  color: #595959 !important;
 }
 
 #page-content-wrapper .card.bg-danger.bg-opacity-10 .progress-bar {
@@ -838,8 +838,8 @@ body {
 
 /* Sidebar ADMIN PANEL subtitle styling */
 .admin-sidebar-subtitle {
-  color: rgba(139, 32, 32, 0.7) !important;
-  font-size: 0.65rem !important;
+  color: #E57373 !important;
+  font-size: 0.75rem !important;
   letter-spacing: 2px !important;
 }
 

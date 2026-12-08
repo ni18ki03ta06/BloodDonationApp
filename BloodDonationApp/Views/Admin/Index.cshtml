@@ -232,7 +232,7 @@
                                     <td><span class="badge bg-outline-dark">@request.BloodType</span></td>
                                     <td>@request.Hospital</td>
                                     <td>
-                                        <span class="badge @(request.Status == "Emergency" ? "bg-danger" : request.Status == "Approved" || request.Status == "Fulfilled" ? "bg-success" : "bg-warning text-dark")">
+                                        <span class="badge @(request.Status == BloodDonationApp.Models.RequestStatus.Open ? "bg-warning text-dark" : request.Status == BloodDonationApp.Models.RequestStatus.Matched ? "bg-info text-dark" : request.Status == BloodDonationApp.Models.RequestStatus.Fulfilled ? "bg-success" : "bg-secondary")">
                                             @request.Status
                                         </span>
                                     </td>

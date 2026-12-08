@@ -1,8 +1,17 @@
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace BloodDonationApp.Models
 {
+    public enum RequestStatus
+    {
+        Open,
+        Matched,
+        Fulfilled,
+        Cancelled
+    }
+
     public class BloodRequest
     {
         public int Id { get; set; }
@@ -21,6 +30,11 @@ namespace BloodDonationApp.Models
         [Required]
         public string Hospital { get; set; } = string.Empty;
 
+        public int? HospitalId { get; set; }
+
+        [ForeignKey("HospitalId")]
+        public Hospital? HospitalEntity { get; set; }
+
         [Required]
         public string City { get; set; } = string.Empty;
 
@@ -32,7 +46,7 @@ namespace BloodDonationApp.Models
         [DataType(DataType.Date)]
         public DateTime RequiredDate { get; set; }
 
-        public string Status { get; set; } = "Pending"; // Pending, Fulfilled, Cancelled
+        public RequestStatus Status { get; set; } = RequestStatus.Open;
 
         [Required]
         public UrgencyLevel UrgencyLevel { get; set; } = UrgencyLevel.Normal; // Normal, Urgent, Critical
@@ -74,4 +88,3 @@ namespace BloodDonationApp.Models
         Critical
     }
 }
-

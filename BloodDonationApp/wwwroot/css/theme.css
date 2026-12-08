@@ -8,13 +8,59 @@
 }
 
 /* Global resets, fonts, and transitions */
+html {
+    font-size: 16px;
+    scroll-behavior: smooth;
+}
+
 body {
     font-family: 'Inter', sans-serif;
+    font-size: 1rem;
+    line-height: 1.6;
     background-color: var(--bg-default);
     color: var(--text-primary);
     margin: 0;
     padding: 0;
     overflow-x: hidden;
+}
+
+/* WCAG Skip to Main Content Link */
+.skip-link {
+    position: absolute;
+    top: -60px;
+    left: 16px;
+    background: var(--primary);
+    color: #FFFFFF !important;
+    padding: 12px 20px;
+    z-index: 10000;
+    border-radius: var(--radius-sm);
+    font-weight: 700;
+    font-size: 1rem;
+    text-decoration: none;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    transition: top 0.2s ease-in-out;
+}
+.skip-link:focus, .skip-link:focus-visible {
+    top: 16px;
+    outline: 3px solid #FFFFFF;
+    outline-offset: 2px;
+}
+
+/* Accessible Keyboard Focus Indicators */
+:focus-visible {
+    outline: 3px solid var(--primary) !important;
+    outline-offset: 2px !important;
+}
+
+.btn:focus-visible,
+.theme-toggle-btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-check-input:focus-visible,
+.nav-link:focus-visible,
+.list-group-item:focus-visible {
+    outline: 3px solid var(--primary) !important;
+    outline-offset: 2px !important;
 }
 
 /* Enable smooth transitions across all theme-affected components */
@@ -345,9 +391,10 @@ h1, h2, h3, h4, h5, h6, .navbar-brand {
 /* Forms & Inputs styling */
 .form-label {
     font-weight: 600;
-    color: var(--text-secondary);
+    color: var(--text-primary);
     margin-bottom: 8px;
-    font-size: 0.85rem;
+    font-size: 0.95rem;
+    text-transform: none;
 }
 
 .form-control, .form-select {
@@ -543,4 +590,23 @@ h1, h2, h3, h4, h5, h6, .navbar-brand {
 
 ::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
+}
+
+/* Accessibility: Emergency banner action buttons focus */
+.emergency-btn:focus,
+.emergency-btn:focus-visible {
+    outline: 3px solid #FFFFFF !important;
+    outline-offset: 2px !important;
+    box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* WCAG 200% Zoom and Responsive Flexibility */
+@media screen and (max-width: 992px) {
+    .container, .container-fluid {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+    .metric-card h2 {
+        font-size: 2rem;
+    }
 }

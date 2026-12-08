@@ -1,43 +1,66 @@
 @{
-    ViewData["Title"] = "Login - Donora";
+    ViewData["Title"] = "Select Portal - Donora";
 }
 
 <div class="container mt-5 animate-fade-in">
     <div class="row justify-content-center">
-        <div class="col-md-5">
+        <div class="col-md-7">
             <div class="card border-0 shadow-lg">
                 <div class="card-header text-center py-4 bg-transparent border-bottom">
                     <h2 class="mb-0 text-danger font-serif" style="letter-spacing: 2px;">DONORA</h2>
-                    <small class="text-uppercase text-muted" style="letter-spacing: 1px;">Blood Donation Platform</small>
+                    <small class="text-uppercase text-muted" style="letter-spacing: 1px;">Unified Access Portal</small>
                 </div>
-                <div class="card-body p-4">
-                    <h4 class="text-center mb-4 font-serif text-secondary" style="font-style: italic;">Sign In to Your Dashboard</h4>
+                <div class="card-body p-4 p-md-5">
+                    <h4 class="text-center mb-4 font-serif text-secondary" style="font-style: italic;">Select Your Portal</h4>
                     
-                    <form asp-action="Login" method="post">
-                        @Html.AntiForgeryToken()
-                        
-                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="card h-100 border p-3 text-center hover-shadow">
+                                <div class="mb-2 fs-1 text-danger">
+                                    <i class="bi bi-droplet-fill"></i>
+                                </div>
+                                <h5 class="fw-bold mb-1">Donor Portal</h5>
+                                <p class="small text-muted mb-3">Schedule appointments, view rewards and history.</p>
+                                <a asp-action="UserLogin" class="btn btn-outline-danger btn-sm text-uppercase mt-auto">Donor Login</a>
+                            </div>
+                        </div>
 
-                        <div class="form-group mb-4">
-                            <label class="form-label text-uppercase small fw-bold text-danger">Email Address</label>
-                            <input name="email" class="form-control" type="email" placeholder="e.g. john@example.com" required />
+                        <div class="col-md-6">
+                            <div class="card h-100 border p-3 text-center hover-shadow">
+                                <div class="mb-2 fs-1 text-danger">
+                                    <i class="bi bi-hospital"></i>
+                                </div>
+                                <h5 class="fw-bold mb-1">Hospital Portal</h5>
+                                <p class="small text-muted mb-3">Request blood units, track match status, cancel requests.</p>
+                                <a asp-action="HospitalLogin" class="btn btn-outline-danger btn-sm text-uppercase mt-auto">Hospital Login</a>
+                            </div>
                         </div>
-                        
-                        <div class="form-group mb-4">
-                            <label class="form-label text-uppercase small fw-bold text-danger">Password</label>
-                            <input name="password" class="form-control" type="password" placeholder="••••••••" required />
+
+                        <div class="col-md-6">
+                            <div class="card h-100 border p-3 text-center hover-shadow">
+                                <div class="mb-2 fs-1 text-danger">
+                                    <i class="bi bi-droplet-half"></i>
+                                </div>
+                                <h5 class="fw-bold mb-1">Blood Bank</h5>
+                                <p class="small text-muted mb-3">Update blood inventory and confirm completed donations.</p>
+                                <a asp-action="BloodBankLogin" class="btn btn-outline-danger btn-sm text-uppercase mt-auto">Blood Bank Login</a>
+                            </div>
                         </div>
-                        
-                        <div class="form-group mt-4">
-                            <button type="submit" class="btn btn-primary w-100 py-3 text-uppercase">Enter Platform</button>
+
+                        <div class="col-md-6">
+                            <div class="card h-100 border p-3 text-center hover-shadow">
+                                <div class="mb-2 fs-1 text-danger">
+                                    <i class="bi bi-shield-lock-fill"></i>
+                                </div>
+                                <h5 class="fw-bold mb-1">Admin Portal</h5>
+                                <p class="small text-muted mb-3">Platform management, audit logs, and analytics.</p>
+                                <a asp-action="AdminLogin" class="btn btn-outline-danger btn-sm text-uppercase mt-auto">Admin Login</a>
+                            </div>
                         </div>
-                    </form>
-                    
+                    </div>
+
                     <div class="mt-4 text-center">
-                        <hr class="my-4" style="border-top: 1px solid rgba(192,57,43,0.15);" />
-                        <h6 class="text-uppercase small fw-bold mb-2 text-warning">Demo Credentials</h6>
-                        <p class="mb-1 text-muted small"><strong>Admin:</strong> admin@blood.org / admin123</p>
-                        <p class="mb-0 text-muted small"><strong>User (Donor):</strong> john@example.com (or any registered email)</p>
+                        <a href="/" class="small fw-bold text-decoration-none text-muted">&larr; Back to Landing Page</a>
                     </div>
                 </div>
             </div>

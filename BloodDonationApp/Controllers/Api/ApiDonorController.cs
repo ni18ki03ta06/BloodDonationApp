@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using BloodDonationApp.Application.Interfaces;
 using BloodDonationApp.Models;
 using AutoMapper;
@@ -7,11 +8,14 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using Serilog;
 using System;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BloodDonationApp.Controllers.Api
 {
     [ApiController]
     [Route("api/donors")]
+    [Authorize]
+    [EnableRateLimiting("ApiPolicy")]
     public class ApiDonorController : ControllerBase
     {
         private readonly IDonorService _donorService;
@@ -25,11 +29,12 @@ namespace BloodDonationApp.Controllers.Api
 
         // GET: api/donors?bloodType=&city=
         [HttpGet]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> GetDonors([FromQuery] string? bloodType, [FromQuery] string? city)
         {
             try
             {
-                var dtos = await _donorService.SearchDonorsAsync(bloodType, city, "Any", null, null, false);
+                var dtos = await _donorService.SearchDonorsAsync(bloodType ?? string.Empty, city ?? string.Empty, "Any", null, null, false);
                 var donors = dtos.Select(d => new
                 {
                     d.Id,

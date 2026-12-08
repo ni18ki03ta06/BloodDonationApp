@@ -33,19 +33,19 @@
                         <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 
                         <div class="form-group mb-3">
-                            <label class="form-label text-uppercase small fw-bold text-danger">Registered Email</label>
-                            <input name="email" class="form-control" type="email" placeholder="e.g. john@example.com" required />
+                            <label for="email" class="form-label fw-semibold text-dark">Email address</label>
+                            <input name="email" id="email" class="form-control" type="email" placeholder="e.g. john@example.com" autocomplete="username" required />
                         </div>
                         
                         <div class="form-group mb-4">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <label class="form-label text-uppercase small fw-bold text-danger mb-0">Password</label>
+                                <label for="txtPassword" class="form-label fw-semibold text-dark mb-0">Password</label>
                                 <a asp-action="ForgotPassword" class="small fw-bold text-decoration-none text-danger">Forgot Password?</a>
                             </div>
                             <div class="input-group">
-                                <input name="password" id="txtPassword" class="form-control" type="password" placeholder="••••••••" required />
-                                <button class="btn btn-outline-dark" type="button" id="btnTogglePassword" style="border-left: none;">
-                                    <i class="bi bi-eye-slash" id="eyeIcon"></i>
+                                <input name="password" id="txtPassword" class="form-control" type="password" placeholder="••••••••" autocomplete="current-password" required />
+                                <button class="btn btn-outline-dark" type="button" id="btnTogglePassword" aria-label="Toggle password visibility" style="border-left: none;">
+                                    <i class="bi bi-eye-slash" id="eyeIcon" aria-hidden="true"></i>
                                 </button>
                             </div>
                         </div>

@@ -90,8 +90,15 @@ namespace BloodDonationApp.Application.Services
             var donor = await _donorRepository.GetDonorByEmailAsync(email);
             if (donor == null) return null;
 
-            bool isPasswordCorrect = PasswordHasher.HashPassword(password) == donor.Password;
+            bool isPasswordCorrect = PasswordHasher.Verify(password, donor.Password, out bool needsRehash);
             if (!isPasswordCorrect) return null;
+
+            if (needsRehash)
+            {
+                donor.Password = PasswordHasher.HashPassword(password);
+                _donorRepository.Update(donor);
+                await _donorRepository.SaveChangesAsync();
+            }
 
             return _mapper.Map<DonorDto>(donor);
         }
@@ -282,6 +289,15 @@ namespace BloodDonationApp.Application.Services
             return notifications.OrderByDescending(n => n.CreatedAt).ToList();
         }
 
+        public async Task<BloodDonationApp.Application.Common.PagedResult<Notification>> GetPagedNotificationsAsync(int donorId, int page = 1, int pageSize = 20)
+        {
+            return await _notificationRepository.GetPagedAsync(
+                page,
+                pageSize,
+                n => n.DonorId == donorId,
+                q => q.OrderByDescending(n => n.CreatedAt));
+        }
+
         public async Task<bool> MarkNotificationReadAsync(int notificationId, int donorId)
         {
             var notification = await _notificationRepository.GetByIdAsync(notificationId);
@@ -382,6 +398,19 @@ namespace BloodDonationApp.Application.Services
             return _mapper.Map<IEnumerable<DonorDto>>(donors);
         }
 
+        public async Task<BloodDonationApp.Application.Common.PagedResult<DonorDto>> GetPagedDonorsAsync(int page = 1, int pageSize = 20)
+        {
+            var pagedDonors = await _donorRepository.GetPagedDonorsAsync(page, pageSize);
+            var dtos = _mapper.Map<List<DonorDto>>(pagedDonors.Items);
+            return new BloodDonationApp.Application.Common.PagedResult<DonorDto>
+            {
+                Items = dtos,
+                Page = pagedDonors.Page,
+                PageSize = pagedDonors.PageSize,
+                TotalCount = pagedDonors.TotalCount
+            };
+        }
+
         public async Task<bool> DeleteDonorAsync(int id)
         {
             var donor = await _donorRepository.GetByIdAsync(id);
@@ -433,6 +462,15 @@ namespace BloodDonationApp.Application.Services
         {
             var logs = await _auditLogRepository.GetAllAsync();
             return logs.OrderByDescending(l => l.Timestamp).Take(count).ToList();
+        }
+
+        public async Task<BloodDonationApp.Application.Common.PagedResult<AuditLog>> GetPagedAuditLogsAsync(int page = 1, int pageSize = 20)
+        {
+            return await _auditLogRepository.GetPagedAsync(
+                page,
+                pageSize,
+                null,
+                q => q.OrderByDescending(l => l.Timestamp));
         }
 
         public async Task<bool> LogQrScanAsync(int? donorId, string scannedBy, bool isValid, string location)
