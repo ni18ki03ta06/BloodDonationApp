@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Asp.Versioning;
 using BloodDonationApp.Core.Interfaces;
 using BloodDonationApp.Models;
@@ -16,6 +17,7 @@ namespace BloodDonationApp.Controllers.Api.V1
     [ApiController]
     [ApiVersion("1.0")]
     [Route("api/v{version:apiVersion}/auth")]
+    [EnableRateLimiting("LoginPolicy")]
     public class ApiAuthController : ControllerBase
     {
         private readonly IDonorRepository _donorRepository;
@@ -41,13 +43,16 @@ namespace BloodDonationApp.Controllers.Api.V1
                 return BadRequest(ModelState);
             }
 
-            var hashedPassword = PasswordHasher.HashPassword(dto.Password);
-
             // 1. Check Admins
             var admins = await _adminRepository.FindAsync(a => a.Email.ToLower() == dto.Email.ToLower());
             var admin = admins.FirstOrDefault();
-            if (admin != null && admin.Password == hashedPassword)
+            if (admin != null && PasswordHasher.Verify(dto.Password, admin.Password, out bool adminNeedsRehash))
             {
+                if (adminNeedsRehash)
+                {
+                    admin.Password = PasswordHasher.HashPassword(dto.Password);
+                }
+
                 var accessToken = _jwtService.GenerateAccessToken(admin.Id.ToString(), admin.Email, admin.Role);
                 var refreshToken = _jwtService.GenerateRefreshToken();
 
@@ -66,8 +71,13 @@ namespace BloodDonationApp.Controllers.Api.V1
 
             // 2. Check Donors
             var donor = await _donorRepository.GetDonorByEmailAsync(dto.Email);
-            if (donor != null && donor.Password == hashedPassword)
+            if (donor != null && PasswordHasher.Verify(dto.Password, donor.Password, out bool donorNeedsRehash))
             {
+                if (donorNeedsRehash)
+                {
+                    donor.Password = PasswordHasher.HashPassword(dto.Password);
+                }
+
                 var accessToken = _jwtService.GenerateAccessToken(donor.Id.ToString(), donor.Email, "Donor");
                 var refreshToken = _jwtService.GenerateRefreshToken();
 

@@ -31,6 +31,8 @@ namespace BloodDonationApp.Data
         public DbSet<DonorBadge> DonorBadges { get; set; }
         public DbSet<Reward> Rewards { get; set; }
         public DbSet<RedeemedReward> RedeemedRewards { get; set; }
+        public DbSet<Hospital> Hospitals { get; set; }
+        public DbSet<BloodBank> BloodBanks { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -115,8 +117,35 @@ namespace BloodDonationApp.Data
                 .OnDelete(DeleteBehavior.Cascade);
 
             modelBuilder.Entity<BloodRequest>()
+                .HasOne(br => br.HospitalEntity)
+                .WithMany(h => h.BloodRequests)
+                .HasForeignKey(br => br.HospitalId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<BloodRequest>()
                 .Property(e => e.UrgencyLevel)
                 .HasConversion<string>();
+
+            modelBuilder.Entity<BloodRequest>()
+                .Property(e => e.Status)
+                .HasConversion<string>();
+
+            // Performance Indexes
+            modelBuilder.Entity<Donor>()
+                .HasIndex(d => new { d.BloodType, d.City, d.State, d.IsAvailable })
+                .HasDatabaseName("IX_Donors_BloodType_City_State_IsAvailable");
+
+            modelBuilder.Entity<BloodRequest>()
+                .HasIndex(b => new { b.Status, b.BloodType, b.CreatedAt })
+                .HasDatabaseName("IX_BloodRequests_Status_BloodType_CreatedAt");
+
+            modelBuilder.Entity<AuditLog>()
+                .HasIndex(a => a.Timestamp)
+                .HasDatabaseName("IX_AuditLogs_Timestamp");
+
+            modelBuilder.Entity<Notification>()
+                .HasIndex(n => new { n.DonorId, n.IsRead })
+                .HasDatabaseName("IX_Notifications_DonorId_IsRead");
         }
 
         public override int SaveChanges()

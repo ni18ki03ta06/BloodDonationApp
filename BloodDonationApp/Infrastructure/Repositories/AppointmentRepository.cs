@@ -18,6 +18,7 @@ namespace BloodDonationApp.Infrastructure.Repositories
         public async Task<IEnumerable<Appointment>> GetAppointmentsByDonorIdAsync(int donorId)
         {
             return await _dbSet
+                .AsNoTracking()
                 .Where(a => a.DonorId == donorId)
                 .OrderByDescending(a => a.AppointmentDate)
                 .ToListAsync();
@@ -26,6 +27,7 @@ namespace BloodDonationApp.Infrastructure.Repositories
         public async Task<IEnumerable<Appointment>> GetBookedSlotsAsync(DateTime date)
         {
             return await _dbSet
+                .AsNoTracking()
                 .Where(a => a.AppointmentDate.Date == date.Date && a.Status != "Cancelled")
                 .ToListAsync();
         }
@@ -33,6 +35,7 @@ namespace BloodDonationApp.Infrastructure.Repositories
         public async Task<IEnumerable<Appointment>> GetAppointmentsWithDonorAsync()
         {
             return await _dbSet
+                .AsNoTracking()
                 .Include(a => a.Donor)
                 .OrderByDescending(a => a.AppointmentDate)
                 .ToListAsync();

@@ -13,6 +13,9 @@ document.addEventListener("DOMContentLoaded", () => {
             if (icon) {
                 icon.className = theme === "dark" ? "bi bi-sun-fill" : "bi bi-moon-fill";
             }
+            btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+            btn.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+            btn.setAttribute("title", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
         });
     };
 
@@ -24,13 +27,20 @@ document.addEventListener("DOMContentLoaded", () => {
         applyTheme(prefersDark ? "dark" : "light");
     }
 
-    // Toggle on click
+    // Toggle on click or keyboard activation
     themeToggleBtns.forEach(btn => {
-        btn.addEventListener("click", () => {
+        const toggleHandler = () => {
             const currentVal = document.documentElement.getAttribute("data-theme") || "light";
             const newTheme = currentVal === "dark" ? "light" : "dark";
             localStorage.setItem("theme", newTheme);
             applyTheme(newTheme);
+        };
+        btn.addEventListener("click", toggleHandler);
+        btn.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleHandler();
+            }
         });
     });
 
@@ -92,18 +102,12 @@ document.addEventListener("DOMContentLoaded", () => {
         const userId = document.body.dataset.userId;
         const userRole = document.body.dataset.userRole;
 
-        let hubUrl = "/notificationHub";
-        const params = [];
-        if (userId) params.push(`userId=${encodeURIComponent(userId)}`);
-        if (userRole) params.push(`role=${encodeURIComponent(userRole)}`);
-        if (params.length > 0) {
-            hubUrl += "?" + params.join("&");
-        }
-
-        const connection = new signalR.HubConnectionBuilder()
-            .withUrl(hubUrl)
-            .withAutomaticReconnect()
-            .build();
+        // Hub requires authentication; connect if authenticated user/admin session exists
+        if (userId || userRole) {
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl("/notificationHub")
+                .withAutomaticReconnect()
+                .build();
 
         async function startSignalR() {
             try {
@@ -313,17 +317,76 @@ document.addEventListener("DOMContentLoaded", () => {
                 row.classList.add("flash-update-row");
             }
         });
+        }
     }
 
-    // 4. Sidebar Toggle Listener
-    const sidebarToggleBtn = document.getElementById("sidebarToggle");
-    if (sidebarToggleBtn) {
-        sidebarToggleBtn.addEventListener("click", (e) => {
-            e.preventDefault();
+    // 4. Accessible Sidebar Toggle Listener (Works with click and keyboard)
+    const sidebarToggleBtns = document.querySelectorAll("#sidebarToggle, .admin-hamburger-btn");
+    sidebarToggleBtns.forEach(btn => {
+        btn.setAttribute("aria-expanded", "false");
+        const handleToggle = (e) => {
+            if (e) e.preventDefault();
             const wrapper = document.getElementById("wrapper");
             if (wrapper) {
-                wrapper.classList.toggle("toggled");
+                const isToggled = wrapper.classList.toggle("toggled");
+                btn.setAttribute("aria-expanded", isToggled ? "true" : "false");
+            }
+        };
+        btn.addEventListener("click", handleToggle);
+        btn.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleToggle();
             }
         });
-    }
+    });
+
+    // 5. Accessible Form Validation: Validate as user types and focus first invalid field on submit
+    document.addEventListener("input", (e) => {
+        const target = e.target;
+        if (!target || !target.form) return;
+        
+        // If jQuery unobtrusive validator is present
+        if (typeof $ !== "undefined" && $(target.form).data("validator")) {
+            $(target.form).validate().element(target);
+        } else if (target.checkValidity) {
+            target.checkValidity();
+        }
+    }, true);
+
+    document.addEventListener("change", (e) => {
+        const target = e.target;
+        if (!target || !target.form) return;
+        if (typeof $ !== "undefined" && $(target.form).data("validator")) {
+            $(target.form).validate().element(target);
+        }
+    }, true);
+
+    document.addEventListener("submit", (e) => {
+        const form = e.target;
+        if (!form || form.tagName !== "FORM") return;
+
+        // If jQuery validator is present and invalid
+        if (typeof $ !== "undefined" && $(form).data("validator")) {
+            if (!$(form).valid()) {
+                e.preventDefault();
+                const firstInvalid = form.querySelector(".input-validation-error, :invalid");
+                if (firstInvalid) {
+                    firstInvalid.focus();
+                    firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+                return;
+            }
+        }
+
+        // Native HTML5 check
+        if (form.checkValidity && !form.checkValidity()) {
+            e.preventDefault();
+            const firstInvalid = form.querySelector(":invalid");
+            if (firstInvalid) {
+                firstInvalid.focus();
+                firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+        }
+    }, true);
 });

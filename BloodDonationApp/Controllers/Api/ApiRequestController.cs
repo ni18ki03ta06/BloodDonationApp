@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using BloodDonationApp.Application.Interfaces;
 using BloodDonationApp.Application.DTOs;
 using BloodDonationApp.Models;
@@ -7,11 +8,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using Serilog;
 using System;
+using Microsoft.AspNetCore.Authorization;
 
 namespace BloodDonationApp.Controllers.Api
 {
     [ApiController]
     [Route("api/requests")]
+    [Authorize]
+    [EnableRateLimiting("ApiPolicy")]
     public class ApiRequestController : ControllerBase
     {
         private readonly IBloodRequestService _bloodRequestService;
@@ -23,6 +27,7 @@ namespace BloodDonationApp.Controllers.Api
 
         // GET: api/requests?status=Pending
         [HttpGet]
+        [Authorize(Roles = "Admin,SuperAdmin")]
         public async Task<IActionResult> GetRequests([FromQuery] string? status)
         {
             try
@@ -79,7 +84,7 @@ namespace BloodDonationApp.Controllers.Api
                     City = dto.City.Trim(),
                     ContactNumber = dto.ContactNumber.Trim(),
                     RequiredDate = dto.RequiredDate,
-                    Status = "Pending",
+                    Status = RequestStatus.Open,
                     UrgencyLevel = "Normal",
                     RequesterName = dto.PatientName.Trim(),
                     IsAnonymous = false

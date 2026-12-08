@@ -18,7 +18,7 @@ namespace BloodDonationApp.Filters
             if (!string.IsNullOrEmpty(userRole))
             {
                 var lastActivityStr = session.GetString("LastActivityAt");
-                if (!string.IsNullOrEmpty(lastActivityStr) && DateTime.TryParse(lastActivityStr, out var lastActivity))
+                if (!string.IsNullOrEmpty(lastActivityStr) && DateTime.TryParse(lastActivityStr, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var lastActivity))
                 {
                     if (DateTime.UtcNow - lastActivity > TimeSpan.FromMinutes(30))
                     {
@@ -32,6 +32,14 @@ namespace BloodDonationApp.Filters
                         if (RequiredRole == "Admin" || RequiredRole == "SuperAdmin" || userRole == "Admin")
                         {
                             context.Result = new RedirectToActionResult("AdminLogin", "Account", null);
+                        }
+                        else if (RequiredRole == "Hospital" || userRole == "Hospital")
+                        {
+                            context.Result = new RedirectToActionResult("HospitalLogin", "Account", null);
+                        }
+                        else if (RequiredRole == "BloodBank" || userRole == "BloodBank")
+                        {
+                            context.Result = new RedirectToActionResult("BloodBankLogin", "Account", null);
                         }
                         else
                         {
@@ -71,7 +79,7 @@ namespace BloodDonationApp.Filters
                     return;
                 }
             }
-            // 3. General User Role Check
+            // 3. General User (Donor) Role Check
             else if (RequiredRole == "User")
             {
                 if (string.IsNullOrEmpty(userRole) || userRole != "User")
@@ -80,12 +88,38 @@ namespace BloodDonationApp.Filters
                     return;
                 }
             }
-            // 4. Fallback for other custom RequiredRole values
+            // 4. Hospital Role Check
+            else if (RequiredRole == "Hospital")
+            {
+                if (string.IsNullOrEmpty(userRole) || userRole != "Hospital")
+                {
+                    context.Result = new RedirectToActionResult("HospitalLogin", "Account", null);
+                    return;
+                }
+            }
+            // 5. BloodBank Role Check
+            else if (RequiredRole == "BloodBank")
+            {
+                if (string.IsNullOrEmpty(userRole) || userRole != "BloodBank")
+                {
+                    context.Result = new RedirectToActionResult("BloodBankLogin", "Account", null);
+                    return;
+                }
+            }
+            // 6. Generic/Fallback Check when RequiredRole is specified
             else if (!string.IsNullOrEmpty(RequiredRole) && userRole != RequiredRole)
             {
                 if (userRole == "User")
                 {
                     context.Result = new RedirectToActionResult("Dashboard", "Donor", null);
+                }
+                else if (userRole == "Hospital")
+                {
+                    context.Result = new RedirectToActionResult("Dashboard", "Hospital", null);
+                }
+                else if (userRole == "BloodBank")
+                {
+                    context.Result = new RedirectToActionResult("Dashboard", "BloodBank", null);
                 }
                 else
                 {

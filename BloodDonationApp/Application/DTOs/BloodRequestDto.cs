@@ -1,4 +1,5 @@
 using System;
+using BloodDonationApp.Models;
 
 namespace BloodDonationApp.Application.DTOs
 {
@@ -9,10 +10,11 @@ namespace BloodDonationApp.Application.DTOs
         public string BloodType { get; set; } = string.Empty;
         public int Units { get; set; }
         public string Hospital { get; set; } = string.Empty;
+        public int? HospitalId { get; set; }
         public string City { get; set; } = string.Empty;
         public string ContactNumber { get; set; } = string.Empty;
         public DateTime RequiredDate { get; set; }
-        public string Status { get; set; } = string.Empty;
+        public RequestStatus Status { get; set; } = RequestStatus.Open;
         public string RequesterName { get; set; } = string.Empty;
         public string RequesterEmail { get; set; } = string.Empty;
         public string UrgencyLevel { get; set; } = string.Empty;

@@ -19,9 +19,9 @@ namespace BloodDonationApp.Services
 
         public string GenerateAccessToken(string userId, string email, string role)
         {
-            var secret = _configuration["Jwt:Secret"] ?? "DonoraBloodDonationAppSuperSecretJWTKey123!";
-            var issuer = _configuration["Jwt:Issuer"] ?? "DonoraIssuer";
-            var audience = _configuration["Jwt:Audience"] ?? "DonoraAudience";
+            var secret = _configuration["Jwt:Secret"] ?? throw new InvalidOperationException("Jwt:Secret configuration is missing.");
+            var issuer = _configuration["Jwt:Issuer"];
+            var audience = _configuration["Jwt:Audience"];
             var expiryMin = double.Parse(_configuration["Jwt:ExpiryInMinutes"] ?? "60");
 
             var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
@@ -54,9 +54,9 @@ namespace BloodDonationApp.Services
 
         public ClaimsPrincipal? GetPrincipalFromExpiredToken(string token)
         {
-            var secret = _configuration["Jwt:Secret"] ?? "DonoraBloodDonationAppSuperSecretJWTKey123!";
-            var issuer = _configuration["Jwt:Issuer"] ?? "DonoraIssuer";
-            var audience = _configuration["Jwt:Audience"] ?? "DonoraAudience";
+            var secret = _configuration["Jwt:Secret"] ?? throw new InvalidOperationException("Jwt:Secret configuration is missing.");
+            var issuer = _configuration["Jwt:Issuer"];
+            var audience = _configuration["Jwt:Audience"];
 
             var tokenValidationParameters = new TokenValidationParameters
             {

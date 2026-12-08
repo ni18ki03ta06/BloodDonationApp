@@ -9,7 +9,6 @@ using BloodDonationApp.Helpers;
 using Microsoft.AspNetCore.SignalR;
 using BloodDonationApp.Hubs;
 
-
 namespace BloodDonationApp.Services
 {
     public class DonorRecommendationService : IDonorRecommendationService
@@ -18,16 +17,16 @@ namespace BloodDonationApp.Services
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly IGoogleMapsService _googleMapsService;
 
-        public DonorRecommendationService(ApplicationDbContext context, IHubContext<NotificationHub> _hubContext, IGoogleMapsService googleMapsService)
+        public DonorRecommendationService(ApplicationDbContext context, IHubContext<NotificationHub> hubContext, IGoogleMapsService googleMapsService)
         {
             _context = context;
-            this._hubContext = _hubContext;
+            _hubContext = hubContext;
             _googleMapsService = googleMapsService;
         }
 
         public async Task<List<RecommendedDonorDto>> GetRecommendationsAsync(int requestId)
         {
-            var request = await _context.BloodRequests.FindAsync(requestId);
+            var request = await _context.BloodRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId);
             if (request == null)
             {
                 return new List<RecommendedDonorDto>();
@@ -36,33 +35,48 @@ namespace BloodDonationApp.Services
             // 1. Get compatible blood types
             var compatibleTypes = BloodCompatibilityHelper.GetCompatibleBloodTypes(request.BloodType);
 
-            // 2. Fetch all verified donors with compatible blood types
-            var donors = await _context.Donors
-                .Where(d => d.IsVerified && compatibleTypes.Contains(d.BloodType))
-                .ToListAsync();
-
-            // 3. Infer request state for distance calculation
-            var requestCity = request.City.Trim().ToLower();
+            // 2. Infer request state for distance calculation
+            var requestCity = request.City.Trim();
             var inferredState = await _context.Donors
-                .Where(d => d.City.Trim().ToLower() == requestCity)
-                .Select(d => d.State.Trim())
+                .AsNoTracking()
+                .Where(d => d.City.ToLower() == requestCity.ToLower())
+                .Select(d => d.State)
                 .FirstOrDefaultAsync() ?? 
                 await _context.BloodCamps
-                .Where(c => c.City.Trim().ToLower() == requestCity)
-                .Select(c => c.State.Trim())
+                .AsNoTracking()
+                .Where(c => c.City.ToLower() == requestCity.ToLower())
+                .Select(c => c.State)
                 .FirstOrDefaultAsync() ?? "";
 
-            var targetState = inferredState.Trim().ToLower();
+            var targetState = inferredState.Trim();
+
+            // 3. Move blood type, state and city filtering into SQL query, order by score where possible, take top 20
+            var donorsQuery = _context.Donors
+                .AsNoTracking()
+                .Where(d => d.IsVerified && compatibleTypes.Contains(d.BloodType));
+
+            if (!string.IsNullOrEmpty(targetState))
+            {
+                donorsQuery = donorsQuery.Where(d => d.State.ToLower() == targetState.ToLower());
+            }
+
+            // Order by primary score factors in SQL:
+            // 1) Availability (unavailable is ineligible / 0 pts)
+            // 2) City match (same city gets +35 pts)
+            // 3) Exact blood type match (+30 pts vs +15 pts)
+            // 4) Last donation date (null or older than 56 days)
+            var donors = await donorsQuery
+                .OrderByDescending(d => d.IsAvailable)
+                .ThenByDescending(d => d.City.ToLower() == requestCity.ToLower())
+                .ThenByDescending(d => d.BloodType == request.BloodType)
+                .ThenBy(d => d.LastDonationDate ?? DateTime.MinValue)
+                .Take(20)
+                .ToListAsync();
+
             var recommendations = new List<RecommendedDonorDto>();
 
             foreach (var donor in donors)
             {
-                var donorState = donor.State.Trim().ToLower();
-                if (!string.IsNullOrEmpty(targetState) && donorState != targetState)
-                {
-                    continue;
-                }
-
                 var reasons = new List<string>();
                 int score = 0;
                 bool isEligible = true;
@@ -91,45 +105,9 @@ namespace BloodDonationApp.Services
                 }
                 else
                 {
-                    // If database has missing coordinates, geocode on the fly
-                    if (!donor.Latitude.HasValue || !donor.Longitude.HasValue)
-                    {
-                        var donorAddr = $"{donor.Address}, {donor.City}, {donor.State} {donor.PinCode}";
-                        var coords = Task.Run(() => _googleMapsService.GeocodeAddressAsync(donorAddr)).GetAwaiter().GetResult();
-                        if (coords.HasValue)
-                        {
-                            donor.Latitude = coords.Value.Latitude;
-                            donor.Longitude = coords.Value.Longitude;
-                            _context.Update(donor);
-                        }
-                    }
-
-                    if (!request.Latitude.HasValue || !request.Longitude.HasValue)
-                    {
-                        var requestAddr = $"{request.Hospital}, {request.City}";
-                        var coords = Task.Run(() => _googleMapsService.GeocodeAddressAsync(requestAddr)).GetAwaiter().GetResult();
-                        if (coords.HasValue)
-                        {
-                            request.Latitude = coords.Value.Latitude;
-                            request.Longitude = coords.Value.Longitude;
-                            _context.Update(request);
-                        }
-                    }
-
-                    // Save changes to DB to persist coordinates
-                    Task.Run(() => _context.SaveChangesAsync()).GetAwaiter().GetResult();
-
-                    if (donor.Latitude.HasValue && donor.Longitude.HasValue && 
-                        request.Latitude.HasValue && request.Longitude.HasValue)
-                    {
-                        distance = _googleMapsService.CalculateDistance(donor.Latitude.Value, donor.Longitude.Value, request.Latitude.Value, request.Longitude.Value);
-                    }
-                    else
-                    {
-                        // Safe fallback
-                        distance = CalculateDeterministicDistance(donor, request, inferredState);
-                    }
+                    distance = CalculateDeterministicDistance(donor, request, inferredState);
                 }
+
                 if (distance < 15.0)
                 {
                     score += 35;
@@ -187,18 +165,19 @@ namespace BloodDonationApp.Services
                 recommendations.Add(new RecommendedDonorDto
                 {
                     Donor = donor,
-                    Score = isEligible ? score : 0, // Set score to 0 or leave as is but sort by eligibility
+                    Score = isEligible ? score : 0,
                     EstimatedDistance = distance,
                     Reasons = reasons,
                     IsEligible = isEligible
                 });
             }
 
-            // Sort by eligibility first, then by score descending, then by name
+            // Sort by eligibility first, then by score descending, then by name, top 20
             return recommendations
                 .OrderByDescending(r => r.IsEligible)
                 .ThenByDescending(r => r.Score)
                 .ThenBy(r => r.Donor.Name)
+                .Take(20)
                 .ToList();
         }
 
@@ -207,8 +186,7 @@ namespace BloodDonationApp.Services
             var recommendations = await GetRecommendationsAsync(request.Id);
             
             bool isEmergency = request.UrgencyLevel == UrgencyLevel.Critical || 
-                               request.UrgencyLevel == UrgencyLevel.Urgent ||
-                               string.Equals(request.Status, "Emergency", StringComparison.OrdinalIgnoreCase);
+                               request.UrgencyLevel == UrgencyLevel.Urgent;
 
             var donorsToNotify = isEmergency 
                 ? recommendations.Where(r => r.IsEligible).ToList() 
@@ -263,7 +241,7 @@ namespace BloodDonationApp.Services
                 hospital = request.Hospital,
                 city = request.City,
                 urgencyLevel = request.UrgencyLevel.ToString(),
-                status = request.Status,
+                status = request.Status.ToString(),
                 createdAt = request.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")
             });
         }
@@ -273,22 +251,22 @@ namespace BloodDonationApp.Services
             var donorCity = donor.City.Trim().ToLower();
             var requestCity = request.City.Trim().ToLower();
             var donorState = donor.State.Trim().ToLower();
-            var targetState = inferredState.Trim().ToLower();
+            var reqState = inferredState.Trim().ToLower();
 
             if (donorCity == requestCity)
             {
-                // Same city: simulated 1.2 to 11.2 km
-                return ((donor.Id * 3 + request.Id * 7) % 10) + 1.2;
+                var hash = Math.Abs((donor.Id * 31 + request.Id * 17) % 100);
+                return 2.0 + (hash / 100.0) * 10.0;
             }
 
-            if (donorState == targetState && !string.IsNullOrEmpty(targetState))
+            if (!string.IsNullOrEmpty(reqState) && donorState == reqState)
             {
-                // Same state, different city: simulated 15.5 to 74.5 km
-                return ((donor.Id * 11 + request.Id * 17) % 60) + 15.5;
+                var hash = Math.Abs((donor.Id * 43 + request.Id * 19) % 100);
+                return 25.0 + (hash / 100.0) * 45.0;
             }
 
-            // Different state: simulated 100 to 499 km
-            return ((donor.Id * 19 + request.Id * 23) % 400) + 100.0;
+            var generalHash = Math.Abs((donor.Id * 59 + request.Id * 23) % 100);
+            return 90.0 + (generalHash / 100.0) * 150.0;
         }
     }
 }

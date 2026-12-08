@@ -16,6 +16,7 @@ namespace BloodDonationApp.Controllers.Api.V1
     [ApiVersion("1.0")]
     [Route("api/v{version:apiVersion}/requests")]
     [Authorize]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("ApiPolicy")]
     public class ApiRequestV1Controller : ControllerBase
     {
         private readonly IBloodRequestService _bloodRequestService;
@@ -58,6 +59,23 @@ namespace BloodDonationApp.Controllers.Api.V1
             }
         }
 
+        // GET: api/v1/requests/{id}/recommendations
+        [HttpGet("{id}/recommendations")]
+        [Authorize(Roles = "Admin,SuperAdmin")]
+        public async Task<IActionResult> GetRecommendations(int id, [FromServices] BloodDonationApp.Services.IDonorRecommendationService recommendationService)
+        {
+            try
+            {
+                var recommendations = await recommendationService.GetRecommendationsAsync(id);
+                return Ok(recommendations);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Error occurred in ApiRequestV1Controller.GetRecommendations for Request ID {RequestId}", id);
+                throw;
+            }
+        }
+
         // POST: api/v1/requests
         [HttpPost]
         public async Task<IActionResult> CreateRequest([FromBody] CreateRequestV1Dto dto)
@@ -84,7 +102,7 @@ namespace BloodDonationApp.Controllers.Api.V1
                     City = dto.City.Trim(),
                     ContactNumber = dto.ContactNumber.Trim(),
                     RequiredDate = dto.RequiredDate,
-                    Status = "Pending",
+                    Status = RequestStatus.Open,
                     UrgencyLevel = string.IsNullOrWhiteSpace(dto.UrgencyLevel) ? "Normal" : dto.UrgencyLevel.Trim(),
                     RequesterName = dto.PatientName.Trim(),
                     IsAnonymous = false

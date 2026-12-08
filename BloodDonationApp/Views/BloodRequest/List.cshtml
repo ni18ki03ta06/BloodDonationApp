@@ -36,17 +36,21 @@
                                 <td>@item.City</td>
                                 <td>@item.RequiredDate.ToString("yyyy-MM-dd")</td>
                                 <td>
-                                    @if (item.Status == "Pending")
+                                    @if (item.Status == BloodDonationApp.Models.RequestStatus.Open)
                                     {
-                                        <span class="badge bg-warning text-dark text-uppercase">Pending</span>
+                                        <span class="badge bg-warning text-dark text-uppercase">Open</span>
                                     }
-                                    else if (item.Status == "Fulfilled")
+                                    else if (item.Status == BloodDonationApp.Models.RequestStatus.Matched)
+                                    {
+                                        <span class="badge bg-info text-dark text-uppercase">Matched</span>
+                                    }
+                                    else if (item.Status == BloodDonationApp.Models.RequestStatus.Fulfilled)
                                     {
                                         <span class="badge bg-success text-uppercase">Fulfilled</span>
                                     }
                                     else
                                     {
-                                        <span class="badge bg-danger text-uppercase">@item.Status</span>
+                                        <span class="badge bg-secondary text-uppercase">@item.Status</span>
                                     }
                                 </td>
                             </tr>
@@ -61,5 +65,6 @@
                 </tbody>
             </table>
         </div>
+        <partial name="_Pagination" model="Model" />
     </div>
 </div>

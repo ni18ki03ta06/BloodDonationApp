@@ -18,6 +18,7 @@
     </script>
 </head>
 <body>
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <header>
         <nav class="navbar navbar-expand-sm navbar-toggleable-sm border-bottom box-shadow mb-4">
             <div class="container-fluid px-4">
@@ -76,7 +77,7 @@
         </nav>
     </header>
     <div class="container mb-5">
-        <main role="main" class="pb-3">
+        <main id="main-content" tabindex="-1" role="main" class="pb-3">
             @RenderBody()
         </main>
     </div>

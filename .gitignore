@@ -106,3 +106,10 @@ appsettings.Production.json
 
 # Generated files
 *.designer.cs
+
+# Security & Hygiene
+BloodDonation.db
+logs/
+dashboard_dump.html
+bin/
+obj/
