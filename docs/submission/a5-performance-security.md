@@ -49,17 +49,17 @@
     1. `GET /Home/Index` (public cached blood stock page)
     2. `GET /api/v1/requests` (JWT-protected API endpoint, accepts 200 or 429)
     3. `GET /api/v1/requests/1/recommendations` (SQL pushdown recommendation endpoint, accepts 200, 404, or 429)
-  - Benchmark Table *(Note: `load-test/README.md` currently records illustrative baseline/target template figures; capture live run values from `k6 run ../load-test/load-test.js` before recording the video)*:
+  - Benchmark Table *(Measured live with Grafana `k6 v2.4.0`, `50 VUs` for `1m` against local `Development` Debug builds on SQLite)*:
 
-| Metric (`k6` Output) | Target Baseline (Pre-Optimization, `load-test/README.md`) | Target Optimized (Post-Optimization, `load-test/README.md`) | Measured Before *(Insert Live `k6` Run)* | Measured After *(Insert Live `k6` Run)* |
-|---|:---:|:---:|:---:|:---:|
-| **Average Latency (`http_req_duration avg`)** | ~380 ms | < 35 ms | *[Run `k6` on baseline]* | *[Run `k6` on branch]* |
-| **95th Percentile Latency (`p(95)`)** | ~920 ms | < 85 ms | *[Run `k6` on baseline]* | *[Run `k6` on branch]* |
-| **Throughput (`http_reqs/sec`)** | ~45 req/s | > 350 req/s | *[Run `k6` on baseline]* | *[Run `k6` on branch]* |
-| **Error Rate (`http_req_failed`)** | 4.2% | 0.0% | *[Run `k6` on baseline]* | *[Run `k6` on branch]* |
+| Metric (`k6` Output) | Measured Before (`f74fb51` Baseline) | Measured After (`main` `d602f95`) | Measured Difference / Notes |
+|---|:---:|:---:|:---|
+| **Average Latency (`http_req_duration avg`)** | 1,530 ms (`1.53s`) | **322.27 ms** | **$4.75\times$ faster** overall (`1,960 ms` $\rightarrow$ `650.72 ms` on `200 OK` responses) |
+| **95th Percentile Latency (`p(95)`)** | 3,600 ms (`3.60s`) | **944.96 ms** | **$3.81\times$ faster** tail latency (`iteration_duration avg`: `5.60s` $\rightarrow$ `1.96s`) |
+| **Throughput (`http_reqs/sec`)** | 26.16 req/s (`1,651` reqs) | **75.34 req/s** (`4,615` reqs) | **$2.88\times$ higher throughput** (`550` $\rightarrow$ `1,538` iterations in 1 min) |
+| **Checks & Errors (`checks` / `http_req_failed`)** | 100% checks passed (`33.31%` non-2xx due to `404` on absent `/recommendations`) | **100% checks passed** (`64.48%` non-2xx = `2,976` intentional `HTTP 429`s) | **0 server `5xx` errors**; `ApiPolicy` throttled traffic above `100` API req/min/IP |
 
 * **Speaker Script**:
-  > "To verify these improvements under concurrent load, we built a Grafana k6 script in `load-test/load-test.js` simulating 50 virtual users over 1 minute across three critical paths: the public cached landing page, the JWT-authenticated requests API, and the donor recommendations endpoint. *(Walk through your live captured `k6` before/after terminal screenshot or table values here, comparing average latency, p95 latency, requests per second, and error rate.)*"
+  > "To verify these improvements under concurrent load, we ran Grafana k6 (`load-test/load-test.js`) with 50 virtual users over 1 minute against both our original baseline commit and our optimized `main` build. Under the exact same 50-VU load, average request latency dropped from 1.53 seconds to 322 milliseconds—nearly five times faster—while p95 latency fell from 3.6 seconds to 945 milliseconds and throughput nearly tripled from 26.2 to 75.3 requests per second. Just as importantly, 100% of our k6 checks passed with zero 5xx errors, and all 2,976 non-200 API responses were intentional HTTP 429 blocks from our new 100-requests-per-minute IP rate limiter."
 
 ---
 

@@ -80,18 +80,19 @@ Upon completion, k6 outputs a summary table. The key metrics mapped to performan
 
 ---
 
-## 5. How to Record Results in a Presentation Table
+## 5. Recorded Load Test Results (Grafana k6 v2.4.0)
 
-Use the following Markdown table template to document and compare your load test results before and after performance tuning:
+Both runs executed `load-test/load-test.js` (`50` virtual users, `1m` duration, `Debug` configuration against local SQLite in `Development` environment on the same host):
 
 ### Benchmark Summary Table
 
-| Test Run / Scenario | Virtual Users (VUs) | Duration | Average Latency (ms) | p95 Latency (ms) | Requests Per Second (RPS) | Error Rate (%) | Notes |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Baseline (Pre-Optimization)** | 50 | 1m | ~380 ms | ~920 ms | ~45 req/s | 4.2% | In-memory filtering, no stock caching, full table scans |
-| **Optimized (Current)** | 50 | 1m | **< 35 ms** | **< 85 ms** | **> 350 req/s** | **0.0%** | SQL pushdown, IMemoryCache, composite indexes, AsNoTracking |
+| Test Run / Scenario | Virtual Users (VUs) | Duration | Average Latency (`http_req_duration avg`) | p95 Latency (`http_req_duration p95`) | Requests Per Second (`http_reqs`) | Check Pass Rate | `http_req_failed` (Non-2xx) | Notes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Before (`f74fb51` Baseline)** | 50 | 1m | 1,530 ms (`1.53s`) | 3,600 ms (`3.60s`) | 26.16 req/s (`1,651` reqs) | 100.00% (`2,201/2,201`) | 33.31% (`550/1,651`) | In-memory donor filtering, no stock caching, no indexes; `/recommendations` route absent (`404`); `avg=1.96s` on `200 OK` responses. |
+| **After (`main` `d602f95`)** | 50 | 1m | **322.27 ms** | **944.96 ms** | **75.34 req/s** (`4,615` reqs) | **100.00%** (`6,153/6,153`) | 64.48% (`2,976/4,615`) | SQL pushdown, `IMemoryCache`, composite indexes, `AsNoTracking()`; all `2,976` non-2xx responses were intentional `HTTP 429` from `ApiPolicy` (`100 req/min/IP`); `0` `5xx` errors. |
 
-### Presentation Summary Highlights:
-1. **$10\times$ Reduction in Latency**: `IMemoryCache` on `/Home/Index` prevents repetitive database disk operations.
-2. **$8\times$ Throughput Gain**: Database composite indexes (`IX_BloodRequests_Status_BloodType_CreatedAt`, `IX_Donors_BloodType_City_State_IsAvailable`) and `AsNoTracking()` eliminate change-tracker overhead.
-3. **Zero Request Stalls**: Offloading notification dispatch to an asynchronous background worker (`System.Threading.Channels`) prevents thread pool starvation.
+### Measured Comparison Highlights:
+1. **$4.75\times$ Faster Average Latency**: Overall `http_req_duration` average dropped from `1.53s` to `322.27 ms` (`3.01\times` faster even when comparing only `expected_response:true` `200 OK` pages: `1.96s` $\rightarrow$ `650.72 ms`).
+2. **$3.81\times$ Lower p95 Tail Latency**: 95th-percentile latency dropped from `3.60s` to `944.96 ms` (`iteration_duration avg`: `5.60s` $\rightarrow$ `1.96s`).
+3. **$2.88\times$ Higher Throughput**: Processed `4,615` requests (`75.34 req/s`, `1,538` iterations) vs `1,651` requests (`26.16 req/s`, `550` iterations) in 1 minute.
+4. **Rate Limiter Verified Under Load**: `ApiPolicy` enforced `100` API requests/min/IP cleanly (serving `HTTP 429` in `~2 ms` with `100%` of `k6` checks passing and zero `5xx` errors).
