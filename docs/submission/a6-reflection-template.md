@@ -1,11 +1,11 @@
 # A6 Weekly Team Reflection Template
 
 > [!NOTE]
-> **Git History Source Note**: `git log` currently contains one recorded commit (`dc767dd` on `2026-11-19` by author `ni18ki03ta06`, *"baseline before system-design changes"*). Subsequent implementation work exists as uncommitted changes on the `system-design-upgrade` branch. Task lists below are pre-filled from that baseline commit and the `system-design-upgrade` working tree; **Concept Applied** tags and **Challenge** / **What I Learned** reflection sections are left for each team member to complete.
+> **Git History Source Note**: Repository commits (`dc767dd`, `f26c03c`, `d602f95`, `fd58545`) on `main` are authored by `ni18ki03ta06` (Nikita Bansod). Task lists for Team Member 1 below are pre-filled from that git history, verified tests (`63/63`), and live `k6` runs; **Concept Applied** tags, **Challenge**, and **What I Learned** reflection sections—along with weekly entries for Team Members 2–4—are left blank for each team member to complete.
 
 ---
 
-## Team Member 1: `ni18ki03ta06`
+## Team Member 1: Nikita Bansod (`ni18ki03ta06`)
 
 ### Period / Milestone 1: Repository Baseline & As-Built Architecture Audit
 * **Tasks Done**:
@@ -86,10 +86,10 @@
 
 ---
 
-### Period / Milestone 5: Unit Testing, Load Test Authoring & UML/SRS Documentation
+### Period / Milestone 5: Unit Testing, Load Testing & UML/SRS Documentation
 * **Tasks Done**:
-  - Created `BloodDonationApp.Tests` xUnit suite covering `BloodCompatibilityHelper`, `DonorRecommendationService`, request state transitions, `AuthFilter`, `PasswordHasher`, and `BloodStockHelper`.
-  - Authored `load-test/load-test.js` (k6 50-VU / 1-minute script) and `load-test/README.md`.
+  - Created `BloodDonationApp.Tests` xUnit suite covering `BloodCompatibilityHelper`, `DonorRecommendationService`, request state transitions, `AuthFilter`, `PasswordHasher`, and `BloodStockHelper` (`63/63` tests passing).
+  - Authored `load-test/load-test.js` (`50 VUs`, `1m`), installed Grafana `k6 v2.4.0`, and recorded live Before (`f74fb51`: avg `1.53s`, p95 `3.60s`, `26.16 req/s`) vs After (`main`: avg `322.27 ms`, p95 `944.96 ms`, `75.34 req/s`) benchmarks in `load-test/README.md`.
   - Produced SRS traceability and UML specifications (`srs-updates.md`, `uml-state-machine.md`, `uml-sequence-request.md`, `uml-component-deployment.md`, `uml-class-er.md`, `open-questions.md`).
 * **Concept Applied** *(Architecture / Usability / Performance / Security)*:
   *(To be filled)*
@@ -122,7 +122,7 @@
 
 ---
 
-## Team Member 2: [Name / GitHub Handle]
+## Team Member 2: Snehal Chavan
 
 | Week / Milestone | Tasks Done | Concept Applied (Architecture / Usability / Performance / Security) | Challenge | What I Learned | Evidence Link (Commit or File) |
 |---|---|---|---|---|---|
@@ -135,7 +135,20 @@
 
 ---
 
-## Team Member 3: [Name / GitHub Handle]
+## Team Member 3: Shravni Kharale
+
+| Week / Milestone | Tasks Done | Concept Applied (Architecture / Usability / Performance / Security) | Challenge | What I Learned | Evidence Link (Commit or File) |
+|---|---|---|---|---|---|
+| Week 1 | *(To be filled)* | | *(To be filled)* | *(To be filled)* | |
+| Week 2 | *(To be filled)* | | *(To be filled)* | *(To be filled)* | |
+| Week 3 | *(To be filled)* | | *(To be filled)* | *(To be filled)* | |
+| Week 4 | *(To be filled)* | | *(To be filled)* | *(To be filled)* | |
+| Week 5 | *(To be filled)* | | *(To be filled)* | *(To be filled)* | |
+| Week 6 | *(To be filled)* | | *(To be filled)* | *(To be filled)* | |
+
+---
+
+## Team Member 4: Shreyshi Bidkar
 
 | Week / Milestone | Tasks Done | Concept Applied (Architecture / Usability / Performance / Security) | Challenge | What I Learned | Evidence Link (Commit or File) |
 |---|---|---|---|---|---|
